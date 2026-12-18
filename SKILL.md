@@ -111,7 +111,7 @@ Si llega material ya grabado sin brief: crear la carpeta igual, pedir que deje l
 | 5. Estrategia de corte | Comparar guion vs. transcript (o guion reverso); elegir tomas; proponer corte con timestamps | `edit/estrategia.md` | ⏸ El creador aprueba |
 | 6. Corte y pulido | video-use + ffmpeg según `references/estilo.md` | preview `entregas/<pieza>/<topico>_<situacion>_<pieza>_vNN.mp4` | ⏸ El creador revisa preview |
 | 7. Motion (opcional) | Sincronizar marca (`references/marca.md`), luego Remotion: captions, títulos, lower thirds, paneles | composición | ⏸ |
-| 8. Render y QA | Checklist QA (abajo) + `references/plataformas.md`; si existe `edit/guion.json`, el render deja `<salida>.script.json` para Frameback | `entregas/<pieza>/<topico>_<situacion>_<pieza>_vNN.mp4` (ver Versionado) | ⏸ |
+| 8. Render y QA | Checklist QA (abajo) + `references/plataformas.md`; si existe `edit/guion.json`, el render deja `<salida>.script.json` para Frameback; con `cover` en el EDL (o `--cover`), el video abre con la portada elegida y la lleva como cover art (`references/frameback.md` § Portada en el video) | `entregas/<pieza>/<topico>_<situacion>_<pieza>_vNN.mp4` (ver Versionado) | ⏸ |
 | 8.5 Publicación | Textos por plataforma desde `templates/publicacion.md`, basados en el corte final; thumbnail/portada según `references/remotion.md` | `publicacion.md` + thumbnail/portada en `entregas/<pieza>/` (generadores en `edit/`) | ⏸ El creador aprueba textos y thumbnail |
 | 9. Retro | Qué funcionó, qué corrigió el creador | entrada en `<perfil>/aprendizajes.md` | El creador aprueba cambios de reglas |
 
@@ -139,12 +139,14 @@ AAAA-MM-DD_topico_situacion/   # fecha de grabación; ver references/nombres.md
   contexto/       # material del creador: notas, links, audios, PDF; solo lectura
     pedidos/      # pedidos de Frameback (references/pedidos.md): solo se escribe <id>.status.json
   entregas/       # lo que el creador revisa, una carpeta por pieza (siempre, también con una sola pieza)
-    <pieza>/      # reel | yt | feed | reel-N-slug (la pieza del nombre): solo la versión vigente de cada artefacto
-                  #   de la pieza (video, cover, thumb, post + sus variantes), con sus sidecars (.srt,
-                  #   .timeline.json, .script.json) y su review/<stem>/ de Frameback
-      anteriores/ # versiones previas de esa pieza, cada una con sus sidecars y su review/<stem>/
+    <pieza>/      # reel | yt | feed | reel-N-slug (la pieza del nombre): solo la versión vigente del video, con sus
+                  #   sidecars (.srt, .timeline.json, .script.json) y su review/<stem>/ de Frameback
+      publicacion/  # assets vigentes, una carpeta por artefacto (BL-104; los nombres no cambian)
+        cover-9x16/ cover-4x5/ thumb-16x9/ post/   # la ronda vigente + sus variantes y su review/<stem sin letra>/
+      anteriores/ # versiones previas del video, cada una con sus sidecars y su review/<stem>/
+        publicacion/<artefacto>/   # rondas previas de cada asset (mismo árbol), con sus variantes y su review/
     muestras/     # (ejemplo) subcarpetas que no son pieza: Frameback las muestra sin clasificar; nadie las toca
-  final/<pieza>/  # lo aprobado: lo copia Frameback al aprobar. gbo-video NUNCA escribe aquí
+  final/<pieza>/  # lo aprobado (video y assets juntos): lo copia Frameback al aprobar. gbo-video NUNCA escribe aquí
   edit/           # taller: EDL, transcripts, estrategia, scripts copiados, audio intermedio, frames, checks,
                   #   proxies, logs, generadores de covers/thumbnails, guion.json, staging, renders de verificación
     project.md    # memoria de sesión de video-use
@@ -152,14 +154,16 @@ AAAA-MM-DD_topico_situacion/   # fecha de grabación; ver references/nombres.md
 ```
 
 - **`entregas/<pieza>/`** recibe solo renders que el creador va a revisar (previews y finales con nombre de
-  `references/nombres.md`; portadas, thumbnails, texto del post), cada uno en la carpeta de **su** pieza (la del
-  nombre: `…_reel-1-hook_v02.mp4` → `entregas/reel-1-hook/`). Así, de un long form con varios reels, el creador
-  encuentra qué bajar de un vistazo. Renderizar directo ahí con `-o entregas/<pieza>/<nombre>_vNN.mp4` (los renders
+  `references/nombres.md`), cada uno en la carpeta de **su** pieza (la del nombre: `…_reel-1-hook_v02.mp4` →
+  `entregas/reel-1-hook/`); portadas, thumbnails y texto del post van en `entregas/<pieza>/publicacion/<artefacto>/`
+  (`…_reel_cover-9x16_a_v01.jpg` → `entregas/reel/publicacion/cover-9x16/`). Así, de un long form con varios reels,
+  el creador encuentra qué bajar de un vistazo. Renderizar directo ahí con `-o entregas/<pieza>/<nombre>_vNN.mp4` (los renders
   crean la carpeta si falta). Lo que no revisa (intermedios, `.prenorm`, `.cards.json`, captions, pruebas) va a
   `edit/`. Otras subcarpetas de `entregas/` que no son pieza (p. ej. `muestras/`) no se tocan.
 - **Al entregar vNN+1**: la versión anterior se mueve a `entregas/<pieza>/anteriores/` **junto con** sus sidecars y
-  su carpeta `entregas/<pieza>/review/<stem>/` (si no viajan juntos, la revisión deja de reproducir su video). Usar
-  `python3 edit/deliver.py entregas/<pieza>/<nueva>` (`--dry-run` para ver el plan): solo mueve, nunca sobrescribe, y se
+  su carpeta `entregas/<pieza>/review/<stem>/` (si no viajan juntos, la revisión deja de reproducir su video); la ronda
+  anterior de un asset, con sus variantes y su `review/`, a `entregas/<pieza>/anteriores/publicacion/<artefacto>/`. Usar
+  `python3 edit/deliver.py <ruta de la nueva>` (`--dry-run` para ver el plan): solo mueve, nunca sobrescribe, y se
   niega a archivar una versión con revisión de Frameback si la nueva todavía no se abrió (orden en
   `references/frameback.md`). Sin Frameback funciona igual (no hay `review/` que mover).
 - **`contexto/`** se lee como material del creador para entender el pedido (notas, links, transcripciones de audio,
@@ -192,8 +196,8 @@ Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtu
   sus nombres (no migrar en caliente); los publicados no se migran.
 - Todo archivo que el creador revisa lleva versión explícita y creciente desde la primera entrega: `…_reel_v01.mp4`, `…_reel_v02.mp4`… Nunca un nombre sin número que se sobrescribe mientras el respaldo recibe el número.
 - Al entregar una versión nueva, mover la anterior (con sus sidecars y su `review/<stem>/`) a
-  `entregas/<pieza>/anteriores/` con `edit/deliver.py`: en `entregas/<pieza>/` queda **un solo** candidato por
-  artefacto (más sus variantes de la misma ronda).
+  `entregas/<pieza>/anteriores/` (un asset, a `anteriores/publicacion/<artefacto>/`) con `edit/deliver.py`: en
+  `entregas/<pieza>/` queda **un solo** video y en cada `publicacion/<artefacto>/` una sola ronda (con sus variantes).
   En proyectos sin `proyecto.json` (anteriores a la plantilla) sigue la regla de siempre: `edit/_reemplazados/`.
 - **El video lleva un solo contador por pieza, de los previews al final**: cada render que el creador ve sube el número, y el
   final continúa la serie (preview `ia_charla-agentes_reel_v03.mp4` → final `ia_charla-agentes_reel_v04.mp4`, nunca

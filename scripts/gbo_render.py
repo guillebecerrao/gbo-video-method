@@ -29,6 +29,12 @@ Optional EDL keys:
     per b-roll: "at": [range_index, source_time]   anchor resolved to output time (survives re-cuts)
     "cards": [{"from": [i, t] | seconds, "to": [i, t] | seconds | "end", ...}]  timed overlays resolved to
                              output time and written to edit/<out stem>.cards.json (for Remotion props)
+    "cover": "<stem>" | null  cover that opens the video (by aspect ratio: 9:16 cover-9x16, 16:9 thumb-16x9, 4:5 cover-4x5):
+                             the asset's full stem, resolved only inside entregas/<piece>/ (publicacion/<artifact>/ or
+                             the piece folder); null = no cover. --cover overrides it (and also takes a path)
+    "cover_frames": 1        cover frames at the start (default 1; 0 = no cover frames, cover art only). The cover is
+                             composed in the final encode, audio is delayed cover_frames/fps, the cover goes in as MP4
+                             cover art (v:1 attached_pic; --no-cover-art) and the sidecars are in file time
     caption_style.rounded: true   rounded box drawn in ASS behind each chunk (needs PIL + the caption font file,
                              GBO_CAPTION_FONT_FILE); size / y optional
 """
@@ -116,6 +122,196 @@ def extract_broll(src: Path, start: float, dur: float, W: int, H: int, out: Path
 def probe_duration(p: Path) -> float:
     return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                                  "-of", "csv=p=0", str(p)], capture_output=True, text=True).stdout)
+
+
+# ----------------------------------------------------------------- cover ----
+# The chosen cover opens the video for `coverFrames` frames (composed in the final render, never a second pass) and
+# goes into the MP4 as cover art (attached_pic, v:1). The artifact follows the video's aspect ratio (PROTOCOL §10.10,
+# 2 % tolerance): 9:16 → cover-9x16, 16:9 → thumb-16x9, 4:5 → cover-4x5 (all scaled to the video size); any other
+# ratio gets no cover. Every sidecar is in file time: content times + coverFrames/fps.
+
+COVER_IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
+COVER_ARTIFACT_RE = re.compile(r"_(?P<artifact>cover-9x16|cover-4x5|thumb-16x9)(?:_[a-z])?_(?:v\d{2,}|final)$")
+
+
+COVER_FOR_RATIO = (("cover-9x16", 9 / 16), ("thumb-16x9", 16 / 9), ("cover-4x5", 4 / 5))
+RATIO_TOLERANCE = 0.02
+
+
+def cover_artifact_for_size(W: int, H: int) -> str | None:
+    """The cover artifact a W×H video takes (§10.10), or None for any other aspect ratio."""
+    r = W / H
+    return next((art for art, want in COVER_FOR_RATIO if abs(r - want) / want <= RATIO_TOLERANCE), None)
+
+
+def cover_artifact(stem: str) -> str | None:
+    m = COVER_ARTIFACT_RE.search(stem)
+    return m.group("artifact") if m else None
+
+
+def resolve_cover(spec: str | None, piece_dir: Path, W: int, H: int, allow_path: bool = False) -> Path | None:
+    """Cover file for a video of W×H delivered in `piece_dir` (entregas/<pieza>/).
+
+    `spec` is the full stem of the asset (`…_reel_cover-9x16_b_v02`), an identifier resolved only inside the piece:
+    `publicacion/<artefacto>/` (BL-009), the piece folder itself (0.6.0), then the same two under `anteriores/`.
+    With `allow_path` (only `--cover` on the command line) an explicit image path is also accepted.
+    """
+    if spec is None or str(spec).strip() == "":
+        return None
+    s = str(spec).strip()
+    want = cover_artifact_for_size(W, H)
+    if want is None:
+        sys.exit(f"cover {s!r}: un video de {W}×{H} no lleva portada (solo 9:16, 16:9 y 4:5; PROTOCOL §10.10)")
+    looks_like_path = "/" in s or "\\" in s or Path(s).suffix.lower() in COVER_IMAGE_EXT
+    if looks_like_path:
+        if not allow_path:
+            sys.exit(f"cover {s!r}: en el EDL va el stem completo del asset, nunca una ruta (--cover sí acepta rutas)")
+        p = Path(s).expanduser().resolve()
+        if not p.is_file() or p.suffix.lower() not in COVER_IMAGE_EXT:
+            sys.exit(f"cover {s!r}: no existe o no es jpg|jpeg|png|webp")
+    else:
+        if s in (".", "..") or s.startswith("."):
+            sys.exit(f"cover {s!r}: no es un stem válido")
+        art = cover_artifact(s)
+        if art is None:
+            sys.exit(f"cover {s!r}: el stem debe ser de un `{want}` (…_{want}[_<letra>]_vNN), ver references/nombres.md")
+        dirs = [piece_dir / "publicacion" / art, piece_dir,
+                piece_dir / "anteriores" / "publicacion" / art, piece_dir / "anteriores"]
+        p = next((d / f"{s}{ext}" for d in dirs for ext in COVER_IMAGE_EXT if (d / f"{s}{ext}").is_file()), None)
+        if p is None:
+            sys.exit(f"cover {s!r}: no está en {piece_dir}/publicacion/{art}/ ni en {piece_dir}/ (ni en anteriores/)")
+    art = cover_artifact(p.stem)
+    if art is not None and art != want:
+        sys.exit(f"cover {p.name}: un video de {W}×{H} lleva un `{want}`, no `{art}`")
+    if art is None:   # explicit path without a canonical name: its aspect ratio has to match the video's
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                            "-of", "csv=p=0", str(p)], capture_output=True, text=True)
+        try:
+            iw, ih = (int(x) for x in r.stdout.strip().split(",")[:2])
+        except ValueError:
+            sys.exit(f"cover {p}: no se pudo leer la imagen")
+        if cover_artifact_for_size(iw, ih) != want:
+            sys.exit(f"cover {p.name}: {iw}×{ih} no calza con un video de {W}×{H} (lleva un `{want}`)")
+    return p
+
+
+def cover_settings(cli_cover: str | None, no_cover: bool, cli_frames: int | None, edl: dict,
+                   piece_dir: Path, W: int, H: int) -> tuple[Path | None, int]:
+    """(cover file or None, coverFrames). CLI over EDL (`cover`: stem | null, `cover_frames`: n, default 1)."""
+    frames = cli_frames if cli_frames is not None else int(edl.get("cover_frames", 1))
+    if frames < 0:
+        sys.exit("coverFrames debe ser >= 0")
+    if no_cover:
+        return None, 0
+    if cli_cover is not None:
+        cover = resolve_cover(cli_cover, piece_dir, W, H, allow_path=True)
+    else:
+        cover = resolve_cover(edl.get("cover"), piece_dir, W, H)
+    return cover, (frames if cover else 0)
+
+
+def cover_input(cover: Path, n: int, fps: str) -> list[str]:
+    """ffmpeg input args for the looped cover still (enough frames for `n`)."""
+    return ["-loop", "1", "-framerate", fps, "-t", f"{(n + 1) / float(eval_fps(fps)):.4f}", "-i", str(cover)]
+
+
+def cover_filter(idx: int, n: int, W: int, H: int, fps: str, label: str = "cov") -> str:
+    """Filter that turns input `idx` (the looped cover) into exactly `n` frames of W×H."""
+    return (f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,"
+            f"format=yuv420p,fps={fps},trim=end_frame={n},setpts=PTS-STARTPTS[{label}]")
+
+
+def cover_delay_samples(n: int, fps: str, sr: int = 48000) -> int:
+    return int(round(n * sr / eval_fps(fps)))
+
+
+def eval_fps(fps) -> float:
+    s = str(fps)
+    if "/" in s:
+        a, b = s.split("/", 1)
+        return float(a) / float(b)
+    return float(s)
+
+
+def cover_art_args(cover: Path, idx: int) -> list[str]:
+    """Map input `idx` (the cover image) as v:1 attached_pic. jpg/png are copied; anything else becomes mjpeg."""
+    codec = "copy" if cover.suffix.lower() in (".jpg", ".jpeg", ".png") else "mjpeg"
+    return ["-map", f"{idx}:v", "-c:v:1", codec, "-disposition:v:1", "attached_pic"]
+
+
+def shift_timeline(sidecar: dict, offset: float, n: int, cover: Path | None) -> dict:
+    """Content time → file time: every item start/end and the duration + offset; declares coverFrames/cover."""
+    if offset:
+        for tr in sidecar.get("tracks", []):
+            for it in tr.get("items", []):
+                for k in ("start", "end"):
+                    if isinstance(it.get(k), (int, float)):
+                        it[k] = round(it[k] + offset, 3)
+        sidecar["duration"] = round(sidecar["duration"] + offset, 3)
+    sidecar["coverFrames"] = n
+    sidecar["cover"] = cover.stem if cover else None
+    return sidecar
+
+
+def add_cover_args(ap) -> None:
+    g = ap.add_argument_group("portada (cover como primer frame, references/frameback.md § Portada en el video)")
+    g.add_argument("--cover", metavar="STEM|RUTA",
+                   help="cover del video: stem completo del asset (según la relación de aspecto: 9:16 cover-9x16, 16:9 thumb-16x9, 4:5 cover-4x5), "
+                        "buscado en entregas/<pieza>/publicacion/<artefacto>/ y entregas/<pieza>/, o una ruta "
+                        "explícita a la imagen. Default: \"cover\" del EDL (stem o null)")
+    g.add_argument("--cover-frames", type=int, metavar="N",
+                   help="frames de portada al inicio (default: \"cover_frames\" del EDL o 1; 0 = sin portada en el video)")
+    g.add_argument("--no-cover", action="store_true", help="ignorar el cover del EDL: sin portada ni cover art")
+    g.add_argument("--no-cover-art", action="store_true",
+                   help="no incrustar el cover como cover art del MP4 (attached_pic, v:1)")
+
+
+def final_with_cover(base: Path, overlays: list[dict], subs: Path | None, out: Path, edit_dir: Path,
+                     cover: Path | None, n: int, cover_art: bool, W: int, H: int) -> None:
+    """Final pass with the cover, in ONE encode: base → b-roll overlays → subtitles → [cover × n frames] + main;
+    audio: two-pass loudnorm (same targets as render.py, measured on the base) then delayed n/fps; cover art as v:1.
+    Same H.264/AAC settings as render.build_final_composite + apply_loudnorm_two_pass."""
+    inputs = ["-i", str(base)]
+    parts: list[str] = []
+    for idx, ov in enumerate(overlays, start=1):
+        inputs += ["-i", str(render.resolve_path(ov["file"], edit_dir))]
+        parts.append(f"[{idx}:v]setpts=PTS-STARTPTS+{float(ov['start_in_output'])}/TB[a{idx}]")
+    cur = "[0:v]"
+    for idx, ov in enumerate(overlays, start=1):
+        t, end = float(ov["start_in_output"]), float(ov["start_in_output"]) + float(ov["duration"])
+        parts.append(f"{cur}[a{idx}]overlay=enable='between(t,{t:.3f},{end:.3f})'[v{idx}]")
+        cur = f"[v{idx}]"
+    if subs is not None and subs.exists():
+        sa = str(subs.resolve()).replace(":", r"\:").replace("'", r"\'")
+        parts.append(f"{cur}subtitles='{sa}':force_style='{render.SUB_FORCE_STYLE}',format=yuv420p,setsar=1[main]")
+    else:
+        parts.append(f"{cur}format=yuv420p,setsar=1[main]")
+    vout = "[main]"
+    if cover and n:
+        ci = len(overlays) + 1
+        inputs += cover_input(cover, n, FPS)
+        parts.append(cover_filter(ci, n, W, H, FPS))
+        parts.append("[cov][main]concat=n=2:v=1:a=0[outv]")
+        vout = "[outv]"
+    m = render.measure_loudness(base)
+    ln = f"loudnorm=I={render.LOUDNORM_I}:TP={render.LOUDNORM_TP}:LRA={render.LOUDNORM_LRA}"
+    if m:
+        ln += (f":measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+               f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
+    else:
+        print("  loudnorm: medición falló; 1 pasada", file=sys.stderr)
+    af = ln + ",aresample=48000" + (f",adelay=delays={cover_delay_samples(n, FPS)}S:all=1" if cover and n else "")
+    parts.append(f"[0:a]{af}[outa]")
+    art = []
+    if cover and cover_art:
+        inputs += ["-i", str(cover)]
+        art = cover_art_args(cover, len(overlays) + (2 if n else 1))
+    cmd = ["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(parts), "-map", vout, "-map", "[outa]", *art,
+           "-c:v:0", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt:v:0", "yuv420p",
+           "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(out)]
+    print(f"compositing → {out.name}  (cover: {cover.name if cover else '—'} × {n} frames"
+          f"{', cover art' if cover and cover_art else ''})")
+    run(cmd)
 
 
 # -------------------------------------------------------------- captions ----
@@ -278,7 +474,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 # ------------------------------------------------------ frameback sidecar ----
 
 def write_frameback_timeline(edl: dict, edit_dir: Path, seg_durs: list[float], out: Path,
-                             captions_json: Path | None = None) -> Path:
+                             captions_json: Path | None = None, cover: Path | None = None,
+                             cover_frames: int = 0, cover_offset: float = 0.0) -> Path:
     """Emit `<out stem>.timeline.json` (Frameback timeline sidecar, schemaVersion 1).
 
     Optional and additive: lets Frameback (local review UI, `npx frameback`) show cuts, transitions,
@@ -347,6 +544,7 @@ def write_frameback_timeline(edl: dict, edit_dir: Path, seg_durs: list[float], o
               ("words", "Words", "segments", words_track)]
     sidecar = {"schemaVersion": 1, "video": out.name, "duration": round(sum(seg_durs), 3), "origin": "gbo-video",
                "tracks": [{"id": i, "label": l, "kind": k, "items": it} for i, l, k, it in tracks if it]}
+    shift_timeline(sidecar, cover_offset, cover_frames, cover)   # file time; declares coverFrames / cover
     path = out.with_suffix(".timeline.json")
     path.write_text(json.dumps(sidecar, ensure_ascii=False, indent=1))
     return path
@@ -364,6 +562,7 @@ def main() -> None:
                     help="no escribir el sidecar <salida>.timeline.json (Frameback, opcional)")
     ap.add_argument("--no-script", action="store_true",
                     help="no escribir el sidecar <salida>.script.json desde edit/guion.json (Frameback, opcional)")
+    add_cover_args(ap)
     args = ap.parse_args()
 
     edl_path = args.edl.resolve()
@@ -381,6 +580,8 @@ def main() -> None:
     work.mkdir(exist_ok=True)
     out = (args.output or edit_dir / f"{tag}_vertical.mp4").resolve()
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<piece>/ on the first delivery of a piece
+    cover, cover_n = cover_settings(args.cover, args.no_cover, args.cover_frames, edl, out.parent, W, H)
+    cover_off = cover_n / eval_fps(FPS)
 
     seg_paths, seg_durs = [], []
     for i, r in enumerate(edl["ranges"]):
@@ -426,25 +627,29 @@ def main() -> None:
         print(f"captions → {subs.name} ({n} cues)")
 
     render.SUB_FORCE_STYLE = "Alignment=2"   # keep our ASS style; render.py's default is Helvetica 18 caps
-    tmp = work / f"{out.stem}.prenorm.mp4"   # intermediate: workshop, never next to the deliverable
-    render.build_final_composite(base, overlays, subs, tmp, edit_dir)
-    render.apply_loudnorm_two_pass(tmp, out, preview=False)
-    tmp.unlink(missing_ok=True)
+    if cover:   # cover frames + cover art in the same final encode (no second pass)
+        final_with_cover(base, overlays, subs, out, edit_dir, cover, cover_n, not args.no_cover_art, W, H)
+    else:
+        tmp = work / f"{out.stem}.prenorm.mp4"   # intermediate: workshop, never next to the deliverable
+        render.build_final_composite(base, overlays, subs, tmp, edit_dir)
+        render.apply_loudnorm_two_pass(tmp, out, preview=False)
+        tmp.unlink(missing_ok=True)
     if not args.no_timeline:
         try:
             tl = write_frameback_timeline(edl, edit_dir, seg_durs, out,
-                                          subs.with_suffix(".json") if subs else None)
+                                          subs.with_suffix(".json") if subs else None,
+                                          cover=cover, cover_frames=cover_n, cover_offset=cover_off)
             print(f"timeline → {tl.name} (Frameback, opcional)")
         except Exception as e:  # el sidecar nunca debe romper un render
             print(f"aviso: no se escribió el timeline de Frameback: {e}", file=sys.stderr)
     if not args.no_script and (edit_dir / "guion.json").is_file():
         try:
             import script_sidecar  # junto a este script (scripts/ o la copia en edit/)
-            sp = script_sidecar.write_script_sidecar(out, edit_dir, edl=edl_path)
+            sp = script_sidecar.write_script_sidecar(out, edit_dir, edl=edl_path, cover_offset=cover_off)
             print(f"guion → {sp.name} (Frameback, opcional)")
         except Exception as e:  # el sidecar nunca debe romper un render
             print(f"aviso: no se escribió el guion de Frameback: {e}", file=sys.stderr)
-    print(f"\ndone: {out}  ({sum(seg_durs):.2f}s, {out.stat().st_size / 1e6:.1f} MB)")
+    print(f"\ndone: {out}  ({sum(seg_durs) + cover_off:.2f}s, {out.stat().st_size / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":

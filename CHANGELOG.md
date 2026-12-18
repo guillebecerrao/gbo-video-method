@@ -1,6 +1,49 @@
 # Changelog
 
 ## Unreleased
+Publishing assets in their own folders: `entregas/<piece>/publicacion/<artifact>/` (BL-009; Frameback PROTOCOL §9.2,
+§10.1 as agreed in its BL-104). File names do not change, only folders.
+
+- `scripts/deliver.py`: a `cover-9x16`, `cover-4x5`, `thumb-16x9` or `post` round is delivered from
+  `entregas/<piece>/publicacion/<artifact>/`; the previous round (all its variants + its
+  `publicacion/<artifact>/review/<stem without letter>/`) is archived mirroring the tree in
+  `entregas/<piece>/anteriores/publicacion/<artifact>/`. An asset anywhere else (next to the video, in another
+  artifact's or piece's folder, flat in `entregas/`) is refused with the right folder. `--next` prints paths in
+  `publicacion/<artifact>/` (the prefix may be given with or without `publicacion/<artifact>/`) and counts
+  `publicacion/<artifact>/`, `anteriores/publicacion/<artifact>/`, their reviews and, read only, assets left by 0.6.0
+  directly in `entregas/<piece>/` (and its `anteriores/`, `review/`); a delivered number that is already used there is
+  refused. Those 0.6.0 assets are never moved (a notice says so; migrating old projects is Frameback's BL-106). The
+  video, its sidecars and its archive are unchanged; nothing is ever written in `final/`.
+- `references/nombres.md`: piece folder with `publicacion/<artifact>/` and `anteriores/publicacion/<artifact>/`;
+  `--next` and archive paths; the QA `find … -exec frameback check-name` also checks the files of
+  `publicacion/<artifact>/` and `anteriores/publicacion/<artifact>/` (not their `review/` dirs).
+- `references/frameback.md` § Assets de publicación: new paths for files, reviews, `frameback open`, delivery steps,
+  `basedOn` / `reviewId` resolution and the `note` example; `final/<piece>/` is written only by Frameback.
+- `SKILL.md`: folder structure and asset paths.
+
+Cover as the first frame of the video and as MP4 cover art (BL-010; Frameback BL-105, agreed ahead of its PROTOCOL
+text).
+
+- `gbo_render.py` and `reel_render.py`: `cover` in the EDL (the asset's full stem, or `null`) or `--cover <stem|path>`
+  opens the video with `coverFrames` frames of the chosen cover (`cover_frames` / `--cover-frames`, default 1, `0` =
+  none). The artifact follows the video's aspect ratio (PROTOCOL §10.10, 2 % tolerance): 9:16 →
+  `cover-9x16`, 16:9 → `thumb-16x9`, 4:5 → `cover-4x5`, scaled to the video size; any other ratio gets no cover. A stem is resolved only inside the piece: `entregas/<pieza>/publicacion/<artefacto>/` (BL-009),
+  `entregas/<pieza>/`, then their `anteriores/`. The cover is composed in the final encode: in the ffmpeg filter (gbo_render;
+  reel_render `--captions ass`) or as an initial Remotion `Sequence`. Without a cover, renders are unchanged.
+- Cover art on by default: the cover as `v:1` with `attached_pic` disposition (`--no-cover-art`); the main video stays
+  `v:0`, H.264/AAC unchanged. In Remotion it is added with a remux (`-c copy`).
+- Every sidecar is in file time. Audio and burned captions shift by `coverFrames/fps`, and so do the `.timeline.json`
+  items and `duration`. The `.timeline.json` adds `coverFrames` and `cover` (asset stem or `null`), both additive.
+  `script_sidecar.py` shifts `.script.json` ranges and animations (`cover_offset`, or read from the timeline when run by hand).
+- Remotion template: new `src/CoverLead.tsx` (`withCover`, `coverFramesOf`); `GboMontage`, `GboReel`, `GboVertical`
+  and `GboLongform` are wrapped and count the cover frames in `calculateMetadata`. `reel_render.py` stops if the
+  composition did not add them (profile copies from before BL-010).
+- `references/frameback.md`: new section "Portada en el video": which cover is used, flags, times, comments, and
+  handling `request: {kind: "cover", basedOn: "<stem>"|null}` as a change of the round (`null` = no cover). Accepting a
+  cover never re-renders by itself. `references/remotion.md`: `withCover`, and the thumbnail render path under
+  `publicacion/thumb-16x9/`.
+
+## 0.6.0 — 2026-12-17
 Pick up Frameback agent requests from `contexto/pedidos/` (BL-005; Frameback PROTOCOL §11, §10.9 draft of BL-101).
 
 - New `scripts/pedidos.py` (stdlib only, run from the skill): `list` (pending and picked requests, oldest first;

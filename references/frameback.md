@@ -90,7 +90,7 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
     --attach edit/staging/<id>/lower-third-a.png --label "A · cálido" \
     --attach edit/staging/<id>/lower-third-b.png --label "B · más contraste" \
     "Dos opciones para el lower third: ¿cuál?"
-  frameback reply <dir> --general --attach entregas/yt/ia_charla_yt_thumb-16x9_v02.png "Thumbnail nuevo para esta versión"
+  frameback reply <dir> --general --attach entregas/yt/publicacion/thumb-16x9/ia_charla_yt_thumb-16x9_v02.png "Thumbnail nuevo para esta versión"
   ```
 
   - `--attach <ruta>` se repite (máx. **12** por mensaje); `--label` va en el mismo orden (texto, ≤ 200). Sin `--ask`
@@ -157,6 +157,43 @@ Sin él, Frameback arma un guion automático desde el timeline.
   - Nunca cambiar ni reutilizar los ids existentes; las decisiones viejas se conservan con su estado.
 
 
+## Portada en el video (`coverFrames`)
+
+El video abre con el cover elegido durante `coverFrames` frames y además lo lleva como cover art del MP4 (el que se
+ve en el Finder y en las apps). Lo hacen `gbo_render.py` y `reel_render.py` en el **mismo render final**: en ffmpeg,
+dentro del filtro de la pasada final; en Remotion, con una `Sequence` inicial (`withCover`,
+`references/remotion.md` § Portada en el video). No hay una segunda codificación.
+
+- **Qué cover:** lo decide la relación de aspecto del video (PROTOCOL §10.10, tolerancia 2 %): 9:16 → `cover-9x16`,
+  16:9 → `thumb-16x9`, 4:5 → `cover-4x5` (un feed 4:5 abre con su cover 4:5), siempre escalado al tamaño del video.
+  Otra relación (1:1, por ejemplo) no lleva portada y el render se niega si se pide una. Se indica con el **stem completo** del asset en el EDL
+  (`"cover": "ia_charla_reel_cover-9x16_b_v02"`, o `null` = sin portada) o con `--cover <stem|ruta>`. El stem es un
+  identificador, no una ruta: se busca solo dentro de la pieza, en `entregas/<pieza>/publicacion/<artefacto>/` y en
+  `entregas/<pieza>/` (después en sus `anteriores/`). La ruta explícita solo vale con `--cover`. Sin `cover` en el EDL
+  ni `--cover`, el video sale como siempre (sin portada).
+- **Cuántos frames:** `"cover_frames"` en el EDL o `--cover-frames N` (1 por defecto). Con `0` no hay frames de
+  portada (queda solo el cover art). `--no-cover` ignora el cover del EDL.
+- **Cover art:** viene activado por defecto y `--no-cover-art` lo apaga. Va como segundo stream de video
+  (`v:1`, `disposition attached_pic`; jpg y png se copian tal cual). El video principal sigue en `v:0` y el H.264/AAC
+  no cambia. Frameback reproduce el primer stream de video que no sea `attached_pic`.
+- **Tiempos (todo en tiempo del archivo):** el audio y los captions quemados se corren `coverFrames/fps`, y también
+  el `.timeline.json` (cada `start`/`end` y `duration`) y el `.script.json`. El `.timeline.json` declara además
+  `coverFrames: n` y `cover: "<stem completo del asset>"` (o `null`), campos aditivos. Un `.srt` escrito aparte
+  también se corre `coverFrames/fps`. `edit/guion.json`, el EDL y los props de Remotion siguen en tiempo del corte, sin
+  la portada: `script_sidecar.py` suma el desfase (si se corre a mano, lo lee del `coverFrames` del timeline).
+- **Comentarios con tiempo:** llegan en tiempo del archivo. Para llevarlos al EDL hay que restar `coverFrames/fps`.
+  Un comentario sobre los primeros `coverFrames` frames trata de la portada.
+- **Cambiar la portada desde la revisión del video:** llega como comentario general con
+  `request: {kind: "cover", basedOn: "<stem>" | null}`. Es un **cambio de la ronda**, como cualquier otro comentario
+  (flujo de arriba): `in_progress` con el plan; en `edl.next.json`, `"cover": "<stem>"` (o `null` = sin portada);
+  `prepared`. Al **Procesar** sale la versión siguiente del video con esa portada, y el comentario queda
+  `applied --applied-in <base>_v<NN+1>`. `basedOn` se valida como arriba: un stem de la pieza, del artefacto que le
+  toca a la relación de aspecto del video (`request.artifact`). Si no existe o es de otro artefacto, el comentario va a `declined`
+  con la razón.
+- **Nunca se regenera solo:** elegir o aprobar un cover en su revisión (`choice.set`, *Approve as final*) no
+  re-renderiza el video. La portada del video cambia solo con un pedido (el comentario de arriba o un pedido por chat).
+
+
 ## Assets de publicación (covers, thumbnails y post)
 
 Covers (`cover-9x16`, `cover-4x5`), thumbnail (`thumb-16x9`) y texto del post (`post`) se revisan en Frameback con el
@@ -165,11 +202,19 @@ genera imágenes ni texto: los produce esta skill. Nombres y contador propio por
 `references/nombres.md` § Contador por artefacto. Requiere un Frameback con EP-004 (§10) y, para los pedidos desde
 Publish, BL-101 (§10.9); con uno anterior, los mismos archivos se entregan y se revisan por chat.
 
-**Archivos y revisión** (§10.1): viven en `entregas/<pieza>/` junto al video; **una revisión por artefacto + versión**,
-cuya carpeta es el stem sin la letra de variante (`…_cover-9x16_b_v02.jpg` → `review/…_cover-9x16_v02/`). `frameback
-open entregas/<pieza>/<un archivo de la ronda>` abre o crea esa revisión (detecta las variantes por nombre) y `watch`
-funciona igual que con el video. Imágenes solo `jpg|jpeg|png|webp` (nunca `svg`), ≤ 40 MB; el post `.md`, ≤ 64 KB.
-Nunca sobrescribir un archivo que ya está en revisión: lo que cambia es una ronda nueva.
+**Archivos y revisión** (§9.2, §10.1, BL-104): una carpeta por artefacto dentro de la pieza,
+`entregas/<pieza>/publicacion/<artefacto>/` (`cover-9x16/`, `cover-4x5/`, `thumb-16x9/`, `post/`); el video sigue en
+`entregas/<pieza>/`. Los nombres no cambian, solo las carpetas. **Una revisión por artefacto + versión**, junto a sus
+archivos, cuya carpeta es el stem sin la letra de variante (`publicacion/cover-9x16/…_cover-9x16_b_v02.jpg` →
+`publicacion/cover-9x16/review/…_cover-9x16_v02/`). La ronda anterior, con sus variantes y su `review/`, se archiva
+replicando el árbol en `entregas/<pieza>/anteriores/publicacion/<artefacto>/` (nunca plana en `anteriores/`).
+`frameback open entregas/<pieza>/publicacion/<artefacto>/<un archivo de la ronda>` abre o crea esa revisión (detecta
+las variantes por nombre) y `watch` funciona igual que con el video. Imágenes solo `jpg|jpeg|png|webp` (nunca `svg`),
+≤ 40 MB; el post `.md`, ≤ 64 KB. Nunca sobrescribir un archivo que ya está en revisión: lo que cambia es una ronda
+nueva. **`final/<pieza>/` lo escribe solo Frameback** (*Approve as final* deja ahí el asset junto al video final); esta
+skill nunca escribe ahí. Proyectos de 0.6.0 con assets sueltos en `entregas/<pieza>/` (y `anteriores/`, `review/`):
+Frameback los sigue leyendo y `deliver.py --next` los cuenta, pero no se mueven (migrarlos es BL-106 de Frameback); la
+ronda siguiente ya va en `publicacion/<artefacto>/`.
 
 **Producir:**
 - *Cover 9:16 y thumbnail*: `GboCover` (1080×1920) y `GboThumb` (1280×720) de la copia de Remotion del perfil
@@ -184,15 +229,18 @@ Nunca sobrescribir un archivo que ya está en revisión: lo que cambia es una ro
   `#hashtags` y `###` son texto. Reglas de redacción: `templates/publicacion.md` § Reglas. Límites de aviso: Instagram
   y TikTok 2 200, título de YouTube 100, descripción 5 000.
 - La base es siempre **el video que dice el pedido** (`baseVideo`, ver abajo): frames, transcript y texto salen de
-  ese `<stem>` (en `entregas/<pieza>/` o su `anteriores/`), no de «el último».
+  ese `<stem>` (el video, en `entregas/<pieza>/` o su `anteriores/`), no de «el último».
 
 **Entregar una ronda:**
-1. `python3 edit/deliver.py --next entregas/<pieza>/<base>_<pieza>_<artefacto> [--variants N] [--ext jpg]` → los nombres
-   de la ronda (no escribe nada). En el post con variantes imprime también el primario `…_post_vNN.md`.
-2. Producir los archivos con esos nombres.
+1. `python3 edit/deliver.py --next entregas/<pieza>/publicacion/<artefacto>/<base>_<pieza>_<artefacto> [--variants N]
+   [--ext jpg]` → las rutas de la ronda, ya en `publicacion/<artefacto>/` (no escribe nada; recorre `publicacion/`,
+   `anteriores/publicacion/`, las revisiones y la ubicación de 0.6.0, sin reusar un número). En el post con variantes
+   imprime también el primario `…_post_vNN.md`.
+2. Producir los archivos con esas rutas.
 3. `frameback open` sobre uno de ellos (crea la revisión nueva; los comentarios de la ronda anterior se traspasan).
-4. `python3 edit/deliver.py entregas/<pieza>/<uno de la ronda>` → archiva la ronda anterior completa (todas sus
-   variantes + su `review/<stem sin letra>/`) en `anteriores/`. Se niega si la anterior tiene revisión y la nueva no.
+4. `python3 edit/deliver.py entregas/<pieza>/publicacion/<artefacto>/<uno de la ronda>` → archiva la ronda anterior
+   completa (todas sus variantes + su `review/<stem sin letra>/`) en `anteriores/publicacion/<artefacto>/`. Se niega si
+   la anterior tiene revisión y la nueva no, y si el archivo no está en `publicacion/<artefacto>/` (dice la ruta).
 5. Avisar en el hilo con `reply --attach` (§ Devolver archivos en el hilo) o `reply --general`: qué ronda, qué
    variantes, qué emoción o enfoque busca cada una.
 
@@ -204,10 +252,14 @@ Nunca sobrescribir un archivo que ya está en revisión: lo que cambia es una ro
 | `variants` | `count` (1–6) variantes nuevas, letras desde `a`. `basedOn` = la variante de partida (stem completo o, dentro de su revisión, una letra); sin él, decidir y decirlo. | ronda nueva: `--next --variants count` |
 | `redo` | `from: "scratch"`: de cero, ignorando la actual. `from: "version"`: sobre `basedOn` (stem completo, obligatorio). | ronda nueva |
 
-- `basedOn` y `reviewId` son **identificadores, no rutas**: resolver el stem solo dentro de `entregas/<pieza>/` y su
-  `anteriores/` (sin separadores de ruta); si no existe ahí, `needs_info`/`declined` con la razón.
-- `reviewId`: leer los comentarios abiertos de esa revisión (`frameback list entregas/<pieza>/review/<reviewId>`, o en
-  `anteriores/review/`) y tratarlos como el brief; al entregar, marcarlos `applied --applied-in <stem nuevo>`.
+- `basedOn` y `reviewId` son **identificadores, no rutas**: resolver el stem solo dentro de las carpetas de la pieza,
+  `entregas/<pieza>/publicacion/<artefacto>/` y `anteriores/publicacion/<artefacto>/` (y, en proyectos de 0.6.0,
+  `entregas/<pieza>/` y su `anteriores/`), sin separadores de ruta; si no existe ahí, `needs_info`/`declined` con la
+  razón.
+- `reviewId`: leer los comentarios abiertos de esa revisión (`frameback list
+  entregas/<pieza>/publicacion/<artefacto>/review/<reviewId>`, o en `anteriores/publicacion/<artefacto>/review/`; en
+  0.6.0, `entregas/<pieza>/review/` o `anteriores/review/`) y tratarlos como el brief; al entregar, marcarlos
+  `applied --applied-in <stem nuevo>`.
 - `review.choice` (`choice.set`) en una revisión de imágenes = «sigue con esta»: tomarla como `basedOn` si el pedido no
   trae otro. Elegir no es aprobar: el `_final` lo pone Frameback con *Approve as final*; esta skill **nunca escribe
   `_final`**.
@@ -227,5 +279,5 @@ Nunca sobrescribir un archivo que ya está en revisión: lo que cambia es una ro
   `contexto/pedidos/` y su `<requestId>.status.json` (los recoge `scripts/pedidos.py`, § de pedidos por archivo). Si
   además llega como comentario general en la revisión del video que se está escuchando (aviso en vivo con el mismo
   `requestId`), **no** se atiende dos veces: se responde una sola vez, por el sidecar (`picked` → `done` con la ruta
-  de lo entregado en `note`, p. ej. `entregas/reel/ia_charla_reel_cover-9x16_{a,b,c}_v03.jpg`, o `declined` con la
+  de lo entregado en `note`, p. ej. `entregas/reel/publicacion/cover-9x16/ia_charla_reel_cover-9x16_{a,b,c}_v03.jpg`, o `declined` con la
   razón). Si fue un post con variantes, el `note` dice qué letra es el primario.
