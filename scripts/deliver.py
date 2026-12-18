@@ -11,10 +11,24 @@ Usage (from the project folder; stdlib only, no venv needed):
     python3 edit/deliver.py entregas/reel/ia_charla-agentes_reel_v02.mp4 --dry-run   # show the plan, move nothing
     python3 edit/deliver.py entregas/reel/ia_charla-agentes_reel_v02.mp4             # archive v01 (+ sidecars + review)
     python3 edit/deliver.py entregas/reel-1-hook/ia_charla_reel-1-hook_v03.mp4       # one of several reels
+    python3 edit/deliver.py entregas/reel/ia_charla_reel_cover-9x16_a_v02.jpg        # a cover round: archives v01 (all
+                                                                                     # its variants + its review)
+    python3 edit/deliver.py --next entregas/reel/ia_charla_reel_cover-9x16 --variants 3 --ext jpg
+        # prints the names of the next round of that artifact (…_cover-9x16_a_v02.jpg … _c_v02.jpg); writes nothing
+
+Counters (references/nombres.md, PROTOCOL §9.3 / §10.1): every (piece, artifact) has its own counter. The video
+(no artifact suffix) counts from the first preview to the final; `cover-9x16`, `cover-4x5`, `thumb-16x9` and `post`
+each count on their own (v01, v02…), unrelated to the video's vNN. The variants of one round share the number
+(`_a_v03`, `_b_v03`); a lone file without a letter is variant a, and a cover/thumb round never mixes lettered and
+unlettered files. Post variants (`_post_a_vNN.md`, …) go with an unlettered `_post_vNN.md` primary, a copy of the
+recommended one (PROTOCOL §10.9: a post review is still one file); the whole round is archived together. `--next` reads entregas/<piece>/, its anteriores/ and both review/ folders, so a number the creator already
+opened is never reused. `_final` is written only by Frameback (never here) and does not count.
 
 The new file must already be in its piece folder and follow references/nombres.md. Every older version of the same
-artifact (same topic, situation, piece and artifact; any variant) is archived. The new version's own variants
-(same vNN) stay. Folders of entregas/ that are not piece folders (e.g. entregas/muestras/) are never touched.
+artifact (same topic, situation, piece and artifact; any variant) is archived, each file with its sidecars, plus the
+review dir of each older version: `review/<stem>/` for the video, `review/<stem without the variant letter>/` for a
+cover, thumb or post (one review per artifact + version, PROTOCOL §10.1). The new version's own variants (same vNN)
+stay. Folders of entregas/ that are not piece folders (e.g. entregas/muestras/) are never touched.
 Projects still in the flat layout of 0.4.x (files directly in entregas/) keep working as before (archive in
 entregas/anteriores/): nothing is migrated here.
 
@@ -48,14 +62,61 @@ FORBIDDEN = (".frameback",)
 MANIFESTS = ("proyecto.json", "frameback.project.json")
 
 
+PREFIX_RE = re.compile(
+    rf"^(?P<topic>{PART})_(?P<situation>{PART})_(?P<piece>{PIECE})"
+    r"(?:_(?P<artifact>cover-9x16|cover-4x5|thumb-16x9|post))?$"
+)
+DEFAULT_EXT = {"": "mp4", "cover-9x16": "jpg", "cover-4x5": "jpg", "thumb-16x9": "png", "post": "md"}
+IMAGE_EXT = ("jpg", "jpeg", "png", "webp")  # PROTOCOL §10.1: never svg
+
+
 def parse(name: str):
     m = ASSET_RE.match(name)
     if not m:
         return None
     d = m.groupdict()
     stem = name[: -(len(d["ext"]) + 1)]
+    # PROTOCOL §10.1 (assetReviewStem): one review per artifact + version, named without the variant letter
+    review = re.sub(r"_[a-z](_v[0-9]+)$", r"\1", stem) if d["artifact"] and d["variant"] else stem
     return {"key": (d["topic"], d["situation"], d["piece"], d["artifact"] or ""), "n": int(d["n"]), "stem": stem,
-            "piece": d["piece"]}
+            "piece": d["piece"], "variant": d["variant"] or "", "review": review, "ext": d["ext"]}
+
+
+def versions_in(folder: Path, key: tuple) -> set[int]:
+    """Numbers already used by `key` in a folder: its files (any variant, sidecars included) and its review dirs."""
+    used: set[int] = set()
+    for d in (folder, folder / "review"):
+        if not d.is_dir():
+            continue
+        for f in d.iterdir():
+            info = parse(f.name) or parse(f.name + ".x")  # review dirs are bare stems
+            if info and info["key"] == key:
+                used.add(info["n"])
+    return used
+
+
+def next_names(prefix: Path, variants: int, ext: str | None, previous: str) -> list[Path]:
+    """Names of the next round of one (piece, artifact): max(used) + 1, or v01 when nothing was delivered yet."""
+    m = PREFIX_RE.match(prefix.name)
+    if not m:
+        fail(f"--next needs entregas/<piece>/<topic>_<situation>_<piece>[_<artifact>], got {prefix.name!r}")
+    d = m.groupdict()
+    folder = prefix.parent
+    if folder.name != d["piece"]:
+        fail(f"--next: {folder} is not the folder of piece {d['piece']!r} (entregas/{d['piece']}/)")
+    artifact = d["artifact"] or ""
+    key = (d["topic"], d["situation"], d["piece"], artifact)
+    ext = (ext or DEFAULT_EXT[artifact]).lower().lstrip(".")
+    if artifact == "post" and ext != "md":
+        fail("--next: the post text is always .md (PROTOCOL §10.4)")
+    if artifact.startswith(("cover", "thumb")) and ext not in IMAGE_EXT:
+        fail(f"--next: {artifact} must be one of {', '.join(IMAGE_EXT)} (PROTOCOL §10.1)")
+    used = versions_in(folder, key) | versions_in(folder / previous, key)
+    n = max(used, default=0) + 1
+    letters = [f"_{chr(ord('a') + i)}" for i in range(variants)] if variants else [""]
+    if variants and artifact == "post":  # §10.9: a post review is still one file: the primary = the recommended variant
+        letters.append("")
+    return [folder / f"{prefix.name}{v}_v{n:02d}.{ext}" for v in letters]
 
 
 def warn(msg: str) -> None:
@@ -134,11 +195,36 @@ def fail(msg: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("new", type=Path, help="the new version, already in entregas/<piece>/")
+    ap.add_argument("new", type=Path, nargs="?", help="the new version, already in entregas/<piece>/")
     ap.add_argument("--dry-run", action="store_true", help="print the plan, move nothing")
     ap.add_argument("--no-review-check", action="store_true",
                     help="archive even if the old version has a Frameback review and the new one does not")
+    ap.add_argument("--next", type=Path, metavar="PREFIX",
+                    help="print the next file name(s) of one (piece, artifact) and exit, writing nothing: "
+                         "entregas/<piece>/<topic>_<situation>_<piece>[_<artifact>] (no artifact = the video)")
+    ap.add_argument("--variants", type=int, metavar="N",
+                    help="with --next: N lettered variants (a, b, …) sharing the new number; default one file "
+                         "without a letter")
+    ap.add_argument("--ext", help="with --next: extension (default mp4 video, jpg cover, png thumb, md post)")
     a = ap.parse_args()
+
+    if a.next is not None:
+        if a.new is not None:
+            fail("pass either a file to deliver or --next, not both")
+        if a.variants is not None and not 1 <= a.variants <= 26:
+            fail("--variants must be between 1 and 26 (a–z)")
+        prefix = a.next.absolute()
+        project = next((d for d in list(prefix.parents)[:5] if any((d / m).is_file() for m in MANIFESTS)), None)
+        previous = DEFAULT_LAYOUT["previous"]
+        if project is not None:
+            previous = project_layout(*read_manifest(project))["previous"]
+        for p in next_names(prefix, a.variants or 0, a.ext, previous):
+            print(os.path.relpath(p))
+        return
+    if a.new is None:
+        ap.error("the file to deliver is required (or --next PREFIX)")
+    if a.variants is not None or a.ext:
+        fail("--variants and --ext only go with --next")
 
     new = a.new.absolute()
     if new.is_symlink() or not new.is_file():
@@ -181,8 +267,10 @@ def main() -> None:
     else:
         check_piece_declared(manifest, data, piece)
 
-    # older versions of the same artifact, grouped by stem (a stem = the asset + all its `<stem>.*` sidecars)
+    # older versions of the same artifact (any variant), grouped by stem (a stem = the file + its `<stem>.*` sidecars)
     stems: dict[str, int] = {}
+    reviews: set[str] = set()  # their review dirs: one per video version, one per artifact + version (§10.1)
+    letters: set[str] = set()  # variant letters of the new round ("" = no letter)
     for f in deliveries.iterdir():
         info = parse(f.name)
         if not info or info["key"] != me["key"] or f.is_dir():
@@ -191,6 +279,15 @@ def main() -> None:
             fail(f"{f.name} is newer than {new.name}: deliver the newest version")
         if info["n"] < me["n"]:
             stems[info["stem"]] = info["n"]
+            reviews.add(info["review"])
+        else:
+            letters.add(info["variant"])
+    if me["key"][3] and me["key"][3] != "post" and "" in letters and len(letters) > 1:
+        fail(f"round v{me['n']:02d} of {me['key'][3]} mixes files with and without a variant letter: name them all "
+             "_a_, _b_… (PROTOCOL §10.1)")
+    if me["key"][3] == "post" and len(letters) > 1 and "" not in letters:
+        warn(f"post v{me['n']:02d} has variants but no primary {me['review']}.md: add it as a copy of the "
+             "recommended variant (a post review is one file, PROTOCOL §10.9)")
     if not stems:
         print(f"deliver: nothing to archive; {new.name} is the only version in {here_rel}/")
         return
@@ -201,12 +298,13 @@ def main() -> None:
         for f in sorted(deliveries.iterdir()):
             if f.name.startswith(stem + ".") and not f.is_dir():
                 moves.append((f, prev_dir / f.name))
-        rdir = review_root / stem
+    for rstem in sorted(reviews):
+        rdir = review_root / rstem
         if rdir.is_dir():
-            if not a.no_review_check and not (review_root / me["stem"]).is_dir():
-                fail(f"{stem} has a Frameback review but {me['stem']} does not yet: open the new version first "
+            if not a.no_review_check and not (review_root / me["review"]).is_dir():
+                fail(f"{rstem} has a Frameback review but {me['review']} does not yet: open the new version first "
                      f"(frameback open {here_rel}/{new.name}) so comments carry over, or pass --no-review-check")
-            moves.append((rdir, prev_dir / "review" / stem))
+            moves.append((rdir, prev_dir / "review" / rstem))
 
     dev = os.stat(deliveries).st_dev
     for src, dst in moves:
@@ -228,7 +326,8 @@ def main() -> None:
             fail(f"destination appeared, stopped: {dst.relative_to(project)}")
         os.rename(src, dst)
     if not a.dry_run:
-        print(f"deliver: current = {here_rel}/{new.name}; archived {len(stems)} version(s) in {prev_rel}/")
+        print(f"deliver: current = {here_rel}/{new.name}; archived {len(set(stems.values()))} version(s) in "
+              f"{prev_rel}/")
 
 
 if __name__ == "__main__":

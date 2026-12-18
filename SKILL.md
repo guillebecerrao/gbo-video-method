@@ -189,15 +189,18 @@ Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtu
   `entregas/<pieza>/anteriores/` con `edit/deliver.py`: en `entregas/<pieza>/` queda **un solo** candidato por
   artefacto (más sus variantes de la misma ronda).
   En proyectos sin `proyecto.json` (anteriores a la plantilla) sigue la regla de siempre: `edit/_reemplazados/`.
-- **Un solo contador por pieza, de los previews al final**: cada render que el creador ve sube el número, y el
+- **El video lleva un solo contador por pieza, de los previews al final**: cada render que el creador ve sube el número, y el
   final continúa la serie (preview `ia_charla-agentes_reel_v03.mp4` → final `ia_charla-agentes_reel_v04.mp4`, nunca
   reiniciar en `v01` ni cambiar el nombre al pasar a final). Nunca re-renderizar sobre un
   número que el creador ya abrió (en Frameback o en el reproductor): eso es una versión nueva.
 - Sobrescribir el mismo archivo solo en trabajo intermedio que el creador no revisa (proxies, cachés, renders de verificación).
 - El mensaje de entrega dice ruta completa + versión + qué cambió respecto a la anterior.
 - Los sidecars (`.srt`, `.timeline.json`, `.script.json`) llevan el mismo stem que su video. Portada, thumbnail y texto
-  del post llevan el sufijo de artefacto (`cover-9x16`, `cover-4x5`, `thumb-16x9`, `post`) y, mientras no se defina
-  su contador propio, la misma versión que la pieza a la que pertenecen.
+  del post llevan el sufijo de artefacto (`cover-9x16`, `cover-4x5`, `thumb-16x9`, `post`) y **su propio contador** por
+  pieza (`v01`, `v02`…, sin relación con el `vNN` del video); las variantes de una ronda comparten el número
+  (`_a_v03`, `_b_v03`) y `_final` lo pone solo Frameback. Siguiente número: `edit/deliver.py --next`. Detalle en
+  `references/nombres.md` § Contador por artefacto; texto del post en `templates/post.md`; pedidos de assets en
+  `references/frameback.md` § Assets de publicación.
 
 ## Herramientas y carriles
 
