@@ -59,7 +59,7 @@ remotion.dev antes de usarlo comercialmente.
   cuatro `layout`: `duo` (dos retratos en caja), `single` (un retrato a todo el ancho), `frame`
   (un frame del propio video a sangre completa, a menudo mejor que una portada diseñada) y `split`
   (dos frames 50/50 con corte vertical). Los ids `GboCoverSolo` y `GboCoverSplit` son alias de `frame` y `split`.
-  Render: `npx remotion still GboThumb entregas/yt/ia_charla-agentes_yt_thumb-16x9_v01.png --props=<json> --public-dir=edit`
+  Render: `npx remotion still GboThumb entregas/yt/publicacion/thumb-16x9/ia_charla-agentes_yt_thumb-16x9_v01.png --props=<json> --public-dir=edit`
   (las rutas de imagen en los props son relativas a `edit/`).
 - Diseño de la plantilla: fondo oscuro, texto ≤ 5 palabras a la izquierda con acento, retratos a
   la derecha, monograma. La esquina inferior derecha queda libre (la tapa la duración de YouTube).
@@ -77,3 +77,13 @@ remotion.dev antes de usarlo comercialmente.
   - Sugerir en el checklist de grabación 3–4 s de "foto" al final de cada sesión (mirando a cámara,
     un par de expresiones): da material de portada sin depender del habla.
 - El texto de la portada invita a ver el video; no revela la oferta, el dato ni el remate.
+
+## Portada en el video (`withCover`)
+- Las composiciones de video (`GboMontage`, `GboReel`, `GboVertical`, `GboLongform`) van envueltas en `withCover`
+  (`src/CoverLead.tsx`): con los props `cover` (imagen relativa a `--public-dir`) y `coverFrames` (default 1), la
+  portada ocupa los primeros `coverFrames` frames en una `Sequence` y la composición entera corre después, con sus
+  props en tiempo del corte. `calculateMetadata` suma `coverFramesOf(props)` a la duración. Sin `cover`, nada cambia.
+- `reel_render.py` pone esos props y verifica el número de frames: si la composición del perfil no está envuelta
+  (copias anteriores a BL-010), se detiene en vez de entregar sidecars corridos. Para actualizar una copia: traer
+  `src/CoverLead.tsx` y envolver la composición en `Root.tsx` como en la plantilla.
+- Qué cover va, el cover art del MP4 y los tiempos de los sidecars: `references/frameback.md` § Portada en el video.
