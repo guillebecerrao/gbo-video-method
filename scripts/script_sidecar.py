@@ -38,6 +38,8 @@ from pathlib import Path
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 COMMENT_RE = re.compile(r"^c-\d{4,}$")
 VERSION_RE = re.compile(r"^(?P<base>.*?)[_.-]v(?P<n>\d+)$", re.IGNORECASE)
+# BL-011: the ratio of the video's name (`…_reel_9x16_v04`) is not part of the script identity (one series per piece)
+RATIO_SUFFIX_RE = re.compile(r"_(?:9x16|4x5|16x9|1x1)$")
 DECISION_STATUSES = {"proposed", "active", "superseded", "rejected"}
 DIRECTION_KINDS = {"recording", "editing"}
 CHUNK = 64 * 1024
@@ -68,10 +70,11 @@ def sanitize_id(s: str) -> str:
 
 
 def stem_identity(stem: str) -> tuple[str, int | None]:
-    """`ia_charla-agentes_reel_v04` → ('ia_charla-agentes_reel', 4); without `_vNN` → (stem, None)."""
+    """`ia_charla-agentes_reel_v04` → ('ia_charla-agentes_reel', 4), also from `…_reel_9x16_v04` (the ratio is not
+    part of the identity); without `_vNN` → (stem, None)."""
     m = VERSION_RE.match(stem)
     if m and m.group("base"):
-        return sanitize_id(m.group("base")), int(m.group("n"))
+        return sanitize_id(RATIO_SUFFIX_RE.sub("", m.group("base"))), int(m.group("n"))
     return sanitize_id(stem), None
 
 

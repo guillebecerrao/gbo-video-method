@@ -31,6 +31,14 @@ publicacion/<artifact>/, anteriores/publicacion/<artifact>/ and their review/ fo
 gbo-video 0.6.0, entregas/<piece>/ and anteriores/ flat. So a number the creator already opened is never reused.
 `_final` is written only by Frameback (never here, never in final/) and does not count.
 
+Aspect ratio (BL-011, Frameback BL-109, PROTOCOL §9.3): a video and its same-stem sidecars may carry the ratio right
+after the piece (`…_reel_9x16_v04.mp4`, 9x16 | 4x5 | 16x9 | 1x1); an artifact never does (refused,
+`ratio_with_artifact`). Counter and archive compare the series key `<topic>_<situation>_<piece>[_<artifact>]` + version,
+never the literal stem: `…_reel_v03` → `…_reel_9x16_v04` is one series, and delivering v04 archives v03 with its
+sidecars and review although its stem has no ratio. A ratio change between versions only warns. One base per piece:
+a file whose `<topic>_<situation>` (its base) is not the one of its piece's video gets a warning (Frameback refuses it
+as cover or final, `foreign_base`).
+
 The new file must already be in its folder (the video in entregas/<piece>/, an asset in
 entregas/<piece>/publicacion/<artifact>/; elsewhere it refuses and names the right folder) and follow
 references/nombres.md. Every older version of the same artifact (same topic, situation, piece and artifact; any
@@ -61,11 +69,19 @@ from pathlib import Path
 PART = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 PIECE = rf"(?:reel|yt|feed)(?:-[1-9][0-9]*-{PART})?"
 PIECE_RE = re.compile(rf"^{PIECE}$")
+# BL-109 / BL-011: a video (and its same-stem sidecars) may declare its aspect ratio right after the piece
+# (`…_reel_9x16_v04.mp4`); an artifact never does (ratio and artifact are exclusive, `ratio_with_artifact`).
+RATIOS = ("9x16", "4x5", "16x9", "1x1")
+RATIO_TOLERANCE = 0.02  # 540x960 and 720x1280 are 9x16, 1080x1350 is 4x5
+ARTIFACT = r"cover-9x16|cover-4x5|thumb-16x9|post"
+RATIO = "|".join(RATIOS)
 ASSET_RE = re.compile(
     rf"^(?P<topic>{PART})_(?P<situation>{PART})_(?P<piece>{PIECE})"
-    r"(?:_(?P<artifact>cover-9x16|cover-4x5|thumb-16x9|post))?(?:_(?P<variant>[a-z]))?"
+    rf"(?:_(?P<ratio>{RATIO})|_(?P<artifact>{ARTIFACT}))?(?:_(?P<variant>[a-z]))?"
     r"_v(?P<n>[0-9]{2,})\.(?P<ext>[a-z0-9]+(?:\.[a-z0-9]+)*)$"
 )
+RATIO_WITH_ARTIFACT_RE = re.compile(rf"_(?:{RATIO})_(?:{ARTIFACT})_|_(?:{ARTIFACT})_(?:{RATIO})_")
+PROJECT_FOLDER_RE = re.compile(rf"^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}_(?P<base>{PART}_{PART})$")
 # `previous` is relative to each piece folder (PROTOCOL §9.1); a pre BL-090 value "entregas/anteriores" reads as "anteriores"
 DEFAULT_LAYOUT = {"deliveries": "entregas", "previous": "anteriores", "final": "final"}
 FORBIDDEN = (".frameback",)
@@ -75,13 +91,18 @@ MANIFESTS = ("proyecto.json", "frameback.project.json")
 
 PREFIX_RE = re.compile(
     rf"^(?P<topic>{PART})_(?P<situation>{PART})_(?P<piece>{PIECE})"
-    r"(?:_(?P<artifact>cover-9x16|cover-4x5|thumb-16x9|post))?$"
+    rf"(?:_(?P<ratio>{RATIO})|_(?P<artifact>{ARTIFACT}))?$"
 )
 DEFAULT_EXT = {"": "mp4", "cover-9x16": "jpg", "cover-4x5": "jpg", "thumb-16x9": "png", "post": "md"}
 IMAGE_EXT = ("jpg", "jpeg", "png", "webp")  # PROTOCOL §10.1: never svg
+VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
 
 
 def parse(name: str):
+    """The parts of a delivered name, or None. Identity (PROTOCOL §9.3, BL-109):
+    `base` = `<topic>_<situation>` (the one-base-per-piece rule compares it); `key` = the series key
+    `<topic>_<situation>_<piece>[_<artifact>]`, without the ratio, so `…_reel_v03` and `…_reel_9x16_v04` are one
+    series (counter and archive compare key + version, never the literal stem); `stem` keeps the ratio."""
     m = ASSET_RE.match(name)
     if not m:
         return None
@@ -89,8 +110,131 @@ def parse(name: str):
     stem = name[: -(len(d["ext"]) + 1)]
     # PROTOCOL §10.1 (assetReviewStem): one review per artifact + version, named without the variant letter
     review = re.sub(r"_[a-z](_v[0-9]+)$", r"\1", stem) if d["artifact"] and d["variant"] else stem
-    return {"key": (d["topic"], d["situation"], d["piece"], d["artifact"] or ""), "n": int(d["n"]), "stem": stem,
-            "piece": d["piece"], "variant": d["variant"] or "", "review": review, "ext": d["ext"]}
+    base = f"{d['topic']}_{d['situation']}"
+    key = f"{base}_{d['piece']}" + (f"_{d['artifact']}" if d["artifact"] else "")
+    return {"key": key, "base": base, "n": int(d["n"]), "stem": stem, "piece": d["piece"],
+            "artifact": d["artifact"] or "", "ratio": d["ratio"] or "", "variant": d["variant"] or "",
+            "review": review, "ext": d["ext"]}
+
+
+def why_invalid(name: str) -> str:
+    """A readable reason for a name `parse` rejects (only the BL-109 case is specific)."""
+    if RATIO_WITH_ARTIFACT_RE.search(name):
+        return ("ratio_with_artifact: an artifact (cover-9x16, cover-4x5, thumb-16x9, post) never carries a ratio; "
+                "only the video and its same-stem sidecars do (references/nombres.md)")
+    return "does not follow references/nombres.md (needs …_vNN.<ext>)"
+
+
+def ratio_of_size(w: int | None, h: int | None) -> str | None:
+    """The ratio of a W×H frame (2 % tolerance), or None when it is none of RATIOS."""
+    if not w or not h or w <= 0 or h <= 0:
+        return None
+    r = w / h
+    for ratio in RATIOS:
+        a, b = (int(x) for x in ratio.split("x"))
+        if abs(r / (a / b) - 1) <= RATIO_TOLERANCE:
+            return ratio
+    return None
+
+
+def probe_size(path: Path) -> tuple[int, int] | None:
+    """Displayed W×H of the first non-cover video stream (rotation applied), or None (no ffprobe, no video)."""
+    import shutil
+    import subprocess
+    if not shutil.which("ffprobe") or not Path(path).is_file():
+        return None
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
+                        "stream=width,height,disposition=attached_pic:stream_side_data=rotation", "-of", "json",
+                        str(path)], capture_output=True, text=True)
+    try:
+        streams = json.loads(r.stdout).get("streams", [])
+    except ValueError:
+        return None
+    for st in streams:
+        if (st.get("disposition") or {}).get("attached_pic"):
+            continue
+        w, h = st.get("width"), st.get("height")
+        rot = next((abs(int(sd.get("rotation", 0))) for sd in st.get("side_data_list", []) if "rotation" in sd), 0)
+        if w and h:
+            return (h, w) if rot % 180 == 90 else (w, h)
+    return None
+
+
+def measured_ratio(path: Path) -> str | None:
+    size = probe_size(path)
+    return ratio_of_size(*size) if size else None
+
+
+def name_with_ratio(out: Path, w: int, h: int, who: str = "render") -> Path:
+    """The output path a render of W×H writes (BL-011): a video name per references/nombres.md gets the ratio of
+    its real size (`…_reel_v03.mp4` → `…_reel_9x16_v03.mp4`); a name that declares another ratio is refused; a size
+    that is none of RATIOS keeps the name without a ratio (with a warning). Other names (edit/preview_vertical.mp4,
+    an artifact) are returned untouched."""
+    info = parse(out.name)
+    if not info or info["artifact"]:
+        if RATIO_WITH_ARTIFACT_RE.search(out.name):
+            sys.exit(f"{who}: {out.name}: {why_invalid(out.name)}")
+        return out
+    measured = ratio_of_size(w, h)
+    if info["ratio"]:
+        if info["ratio"] != measured:
+            sys.exit(f"{who}: {out.name} dice {info['ratio']} pero la salida mide {w}x{h}"
+                     f"{f' ({measured})' if measured else ' (ningún ratio de la lista)'}: corrige el nombre"
+                     f"{f' a _{measured}_' if measured else ' (sin ratio)'} o el tamaño del render")
+        return out
+    if not measured:
+        print(f"{who}: aviso: {w}x{h} no calza con {', '.join(RATIOS)} (2 %): {out.name} va sin ratio",
+              file=sys.stderr)
+        return out
+    v = f"_{info['variant']}" if info["variant"] else ""
+    named = out.with_name(f"{info['key']}_{measured}{v}_v{info['n']:02d}.{info['ext']}")
+    print(f"{who}: {out.name} → {named.name} (ratio de la salida, {w}x{h}; references/nombres.md)")
+    return named
+
+
+def piece_base(piece_dir: Path, previous: str, piece: str, project: Path | None) -> str | None:
+    """The base (`<topic>_<situation>`) of a piece (PROTOCOL §9.3, one base per piece): the project folder's when a
+    video of the piece uses it, else the base of its highest-version video; None without videos."""
+    videos = []
+    for d in (piece_dir, piece_dir / previous):
+        if d.is_dir():
+            for f in d.iterdir():
+                info = parse(f.name)
+                if info and not info["artifact"] and info["piece"] == piece and f.is_file():
+                    videos.append(info)
+    if not videos:
+        return None
+    m = PROJECT_FOLDER_RE.match(project.name) if project else None
+    if m and any(v["base"] == m.group("base") for v in videos):
+        return m.group("base")
+    return max(videos, key=lambda v: v["n"])["base"]
+
+
+def check_base(name: str, base: str, piece_base_: str | None, piece: str) -> None:
+    if piece_base_ and base != piece_base_:
+        warn(f"{name}: su base {base!r} no es la de la pieza {piece!r} ({piece_base_!r}, la de su video). Una base "
+             f"por pieza (PROTOCOL §9.3): Frameback no lo lista como de la pieza, lo deja sin clasificar y no lo "
+             f"acepta como cover ni como final (400 foreign_base). Renómbralo a {piece_base_}_{piece}_…")
+
+
+def latest_video(dirs: list[Path], key: str, below: int | None = None):
+    """(info, path) of the highest version of a video series in `dirs` (only versions < `below`), or None."""
+    best = None
+    for d in dirs:
+        if not d.is_dir():
+            continue
+        for f in d.iterdir():
+            info = parse(f.name)
+            if (info and info["key"] == key and not info["artifact"] and f.is_file()
+                    and f.suffix.lower() in VIDEO_EXT and (below is None or info["n"] < below)
+                    and (best is None or info["n"] > best[0]["n"])):
+                best = (info, f)
+    return best
+
+
+def video_ratio(info: dict, path: Path) -> str | None:
+    """The ratio a video declares, else the one it measures (ffprobe), else None."""
+    return info["ratio"] or measured_ratio(path)
 
 
 def versions_in(folder: Path, key: tuple) -> set[int]:
@@ -106,11 +250,16 @@ def versions_in(folder: Path, key: tuple) -> set[int]:
     return used
 
 
-def next_names(prefix: Path, variants: int, ext: str | None, previous: str) -> list[Path]:
-    """Names of the next round of one (piece, artifact): max(used) + 1, or v01 when nothing was delivered yet."""
+def next_names(prefix: Path, variants: int, ext: str | None, previous: str, project: Path | None = None) -> list[Path]:
+    """Names of the next round of one (piece, artifact): max(used) + 1, or v01 when nothing was delivered yet.
+
+    The video counts per series key (with or without the ratio, BL-011). A video prefix may carry the ratio
+    (`…_reel_9x16`); without one, the ratio of the latest version (declared, else measured) is proposed."""
+    if RATIO_WITH_ARTIFACT_RE.search(prefix.name + "_"):
+        fail(f"--next {prefix.name}: {why_invalid(prefix.name + '_')}")
     m = PREFIX_RE.match(prefix.name)
     if not m:
-        fail(f"--next needs entregas/<piece>/<topic>_<situation>_<piece>[_<artifact>], got {prefix.name!r}")
+        fail(f"--next needs entregas/<piece>/<topic>_<situation>_<piece>[_<ratio>|_<artifact>], got {prefix.name!r}")
     d = m.groupdict()
     artifact = d["artifact"] or ""
     folder = prefix.parent
@@ -119,7 +268,9 @@ def next_names(prefix: Path, variants: int, ext: str | None, previous: str) -> l
     if folder.name != d["piece"]:
         where = f"entregas/{d['piece']}/{PUBLICATION}/{artifact}/" if artifact else f"entregas/{d['piece']}/"
         fail(f"--next: {prefix.parent} is not the folder of {artifact or 'the video'} of piece {d['piece']!r} ({where})")
-    key = (d["topic"], d["situation"], d["piece"], artifact)
+    base = f"{d['topic']}_{d['situation']}"
+    key = f"{base}_{d['piece']}" + (f"_{artifact}" if artifact else "")
+    check_base(prefix.name, base, piece_base(folder, previous, d["piece"], project), d["piece"])
     ext = (ext or DEFAULT_EXT[artifact]).lower().lstrip(".")
     if artifact == "post" and ext != "md":
         fail("--next: the post text is always .md (PROTOCOL §10.4)")
@@ -133,7 +284,23 @@ def next_names(prefix: Path, variants: int, ext: str | None, previous: str) -> l
     if variants and artifact == "post":  # §10.9: a post review is still one file: the primary = the recommended variant
         letters.append("")
     out = folder / PUBLICATION / artifact if artifact else folder
-    return [out / f"{prefix.name}{v}_v{n:02d}.{ext}" for v in letters]
+    name = key
+    if not artifact:
+        last = latest_video(number_dirs(folder, previous, ""), key)
+        last_ratio = video_ratio(*last) if last else None
+        ratio = d["ratio"] or last_ratio
+        if d["ratio"] and last_ratio and d["ratio"] != last_ratio:
+            warn(f"el ratio cambia de {last_ratio} (v{last[0]['n']:02d}) a {d['ratio']}: una pieza tiene un solo "
+                 "ratio; dos ratios a la vez son dos piezas (p. ej. reel y feed). Sigue, solo avisa")
+        elif ratio and not d["ratio"]:
+            warn(f"ratio {ratio} propuesto desde v{last[0]['n']:02d}; el render escribe el de su tamaño real "
+                 f"(pasa {key}_<ratio> para fijar otro)")
+        elif not ratio:
+            warn("sin ratio: no hay una versión anterior medible; el render agrega el de su tamaño real "
+                 f"({', '.join(RATIOS)})")
+        if ratio:
+            name = f"{key}_{ratio}"
+    return [out / f"{name}{v}_v{n:02d}.{ext}" for v in letters]
 
 
 def number_dirs(piece_dir: Path, previous: str, artifact: str) -> list[Path]:
@@ -231,7 +398,8 @@ def main() -> None:
                     help="archive even if the old version has a Frameback review and the new one does not")
     ap.add_argument("--next", type=Path, metavar="PREFIX",
                     help="print the next file name(s) of one (piece, artifact) and exit, writing nothing: "
-                         "entregas/<piece>/<topic>_<situation>_<piece> for the video, "
+                         "entregas/<piece>/<topic>_<situation>_<piece>[_<ratio>] for the video (without a ratio it "
+                         "proposes the latest version's), "
                          "entregas/<piece>/publicacion/<artifact>/<topic>_<situation>_<piece>_<artifact> for an asset")
     ap.add_argument("--variants", type=int, metavar="N",
                     help="with --next: N lettered variants (a, b, …) sharing the new number; default one file "
@@ -249,7 +417,10 @@ def main() -> None:
         previous = DEFAULT_LAYOUT["previous"]
         if project is not None:
             previous = project_layout(*read_manifest(project))["previous"]
-        for p in next_names(prefix, a.variants or 0, a.ext, previous):
+        else:  # no manifest: entregas/<piece>/<prefix> or entregas/<piece>/publicacion/<artifact>/<prefix>
+            up = 4 if prefix.parent.parent.name == PUBLICATION else 2
+            project = list(prefix.parents)[up] if len(prefix.parents) > up else None
+        for p in next_names(prefix, a.variants or 0, a.ext, previous, project):
             print(os.path.relpath(p))
         return
     if a.new is None:
@@ -262,9 +433,9 @@ def main() -> None:
         fail(f"not a regular file: {a.new}")
     me = parse(new.name)
     if not me:
-        fail(f"{new.name} does not follow references/nombres.md (needs …_vNN.<ext>)")
+        fail(f"{new.name} {why_invalid(new.name)}")
     piece = me["piece"]
-    artifact = me["key"][3]
+    artifact = me["artifact"]
     in_pub = artifact and new.parent.name == artifact and new.parent.parent.name == PUBLICATION
     # the piece folder entregas/<piece>/ (entregas/ itself in the flat 0.4.x layout)
     deliveries = new.parent.parent.parent if in_pub else new.parent
@@ -308,6 +479,15 @@ def main() -> None:
              "sigue leyendo; `frameback adopt` no migra un proyecto ya adoptado, solo avisa `flat_layout`)")
     else:
         check_piece_declared(manifest, data, piece)
+    # one base per piece (PROTOCOL §9.3): warn, never refuse (Frameback refuses it as cover/final: foreign_base)
+    check_base(new.name, me["base"], piece_base(here, layout["previous"], piece, proj), piece)
+    if not artifact:  # one ratio per piece: a change between versions only warns (BL-109)
+        last = latest_video(number_dirs(here, layout["previous"], ""), me["key"], below=me["n"])
+        if last:
+            was, now = video_ratio(*last), video_ratio(me, new)
+            if was and now and was != now:
+                warn(f"el ratio cambia de {was} (v{last[0]['n']:02d}) a {now} ({new.name}): una pieza tiene un solo "
+                     "ratio; dos ratios a la vez son dos piezas (p. ej. reel y feed). Se entrega igual")
 
     if artifact:
         # numbers of this artifact elsewhere: its archive and the 0.6.0 place (read only, never moved; BL-106)
@@ -335,6 +515,9 @@ def main() -> None:
             stems[info["stem"]] = info["n"]
             reviews.add(info["review"])
         else:
+            if not artifact and info["variant"] == me["variant"] and info["stem"] != me["stem"]:
+                fail(f"{f.name} and {new.name} are the same version of the video with two names (with and without "
+                     "the ratio?): keep one; a number the creator saw is never reused")
             letters.add(info["variant"])
     if artifact and artifact != "post" and "" in letters and len(letters) > 1:
         fail(f"round v{me['n']:02d} of {artifact} mixes files with and without a variant letter: name them all "
