@@ -60,6 +60,9 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   siguiente siempre se traspasa con su anchor (nunca queda `lost`). Requiere Frameback con §3.1: la interfaz del 0.1.2 no
   permite crearlos y, si otro Frameback los creó, su `watch --json` transmite el evento (sin `time`) pero su
   `list`/MCP los salta y `show` falla en ese comentario.
+  **Comentario con `request.requestId`** (aviso en vivo de un pedido de Frameback, BL-101): el pedido real es el
+  archivo `contexto/pedidos/<requestId>.md` y su estado vive en `<requestId>.status.json`; se atiende una sola vez,
+  por el archivo (`references/pedidos.md` § Pedido que llega también como comentario).
   Comentario editado (`revision` > `seenRevision`) → re-planificar (y cancelar el subagente si quedó obsoleto);
   comentario borrado → deshacer lo preparado. Las decisiones de juicio editorial siguen la regla de **Modelo por fase**.
 - **Al pulsar "Procesar" (`review.submitted`) — el botón del creador gatilla el entregable:** solo se integra lo ya

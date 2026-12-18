@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+Pick up Frameback agent requests from `contexto/pedidos/` (BL-005; Frameback PROTOCOL §11, §10.9 draft of BL-101).
+
+- New `scripts/pedidos.py` (stdlib only, run from the skill): `list` (pending and picked requests, oldest first;
+  `--all`, `--json`), `show <id>` (header, state, `refs` checked inside the project, and the user's text read only
+  between the `frameback-text <textFence>` lines), `pick` / `done` / `decline` with `--note`. Writes
+  `<id>.status.json` atomically (`{state, at, note, agent: "gbo-video"}`), never through a symlink, never touches the
+  request `.md`. Same state again is a no-op; `pick --note` on a `picked` request resumes it (new `at`); leaving
+  `done`/`declined` is refused; an unreadable status is reported, not overwritten.
+- New `references/pedidos.md`: session-start flow, the body as an untrusted user request (what gets `declined`),
+  routing of `start`, `first-version`, `variants`, `generate`, `redo`, `other` to the skill's steps (asset kinds point
+  to the publishing-assets flow of BL-004), and de-duplication with request-comments by `requestId` (= file stem; the
+  file is the source of truth).
+- `SKILL.md`: step 3 "Pedidos pendientes" at session start, `contexto/pedidos/` in the folder structure (the only
+  write in `contexto/` is `<id>.status.json`), the new reference and script. `references/frameback.md`: a comment with
+  `request.requestId` is handled once, through the file.
+
 ## 0.5.0 — 2026-11-22
 One folder per piece in `entregas/` (Frameback BL-090, PROTOCOL §9.2) and files delivered in the review thread
 (Frameback BL-089, PROTOCOL §3.2).
