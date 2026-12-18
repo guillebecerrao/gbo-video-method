@@ -20,4 +20,4 @@
 
 ## linkedin
 
-[Primera persona, más reflexivo: gancho, contexto breve, una idea propia, menciones, cierre. 2–3 hashtags al final.]
+[Primera persona, más reflexivo: gancho, contexto breve, una idea propia, menciones, cierre. 2–3 hashtags al final (≤ 3 000 caracteres).]
