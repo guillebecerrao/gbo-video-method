@@ -157,6 +157,42 @@ Sin él, Frameback arma un guion automático desde el timeline.
   - Nunca cambiar ni reutilizar los ids existentes; las decisiones viejas se conservan con su estado.
 
 
+## Portada en el video (`coverFrames`)
+
+El video abre con el cover elegido durante `coverFrames` frames y además lo lleva como cover art del MP4 (el que se
+ve en el Finder y en las apps). Lo hacen `gbo_render.py` y `reel_render.py` en el **mismo render final**: en ffmpeg,
+dentro del filtro de la pasada final; en Remotion, con una `Sequence` inicial (`withCover`,
+`references/remotion.md` § Portada en el video). No hay una segunda codificación.
+
+- **Qué cover:** en video vertical, un `cover-9x16`; en horizontal, el `thumb-16x9` escalado al tamaño del video. El
+  `cover-4x5` nunca va en el video (el render se niega). Se indica con el **stem completo** del asset en el EDL
+  (`"cover": "ia_charla_reel_cover-9x16_b_v02"`, o `null` = sin portada) o con `--cover <stem|ruta>`. El stem es un
+  identificador, no una ruta: se busca solo dentro de la pieza, en `entregas/<pieza>/publicacion/<artefacto>/` y en
+  `entregas/<pieza>/` (después en sus `anteriores/`). La ruta explícita solo vale con `--cover`. Sin `cover` en el EDL
+  ni `--cover`, el video sale como siempre (sin portada).
+- **Cuántos frames:** `"cover_frames"` en el EDL o `--cover-frames N` (1 por defecto). Con `0` no hay frames de
+  portada (queda solo el cover art). `--no-cover` ignora el cover del EDL.
+- **Cover art:** viene activado por defecto y `--no-cover-art` lo apaga. Va como segundo stream de video
+  (`v:1`, `disposition attached_pic`; jpg y png se copian tal cual). El video principal sigue en `v:0` y el H.264/AAC
+  no cambia. Frameback reproduce el primer stream de video que no sea `attached_pic`.
+- **Tiempos (todo en tiempo del archivo):** el audio y los captions quemados se corren `coverFrames/fps`, y también
+  el `.timeline.json` (cada `start`/`end` y `duration`) y el `.script.json`. El `.timeline.json` declara además
+  `coverFrames: n` y `cover: "<stem completo del asset>"` (o `null`), campos aditivos. Un `.srt` escrito aparte
+  también se corre `coverFrames/fps`. `edit/guion.json`, el EDL y los props de Remotion siguen en tiempo del corte, sin
+  la portada: `script_sidecar.py` suma el desfase (si se corre a mano, lo lee del `coverFrames` del timeline).
+- **Comentarios con tiempo:** llegan en tiempo del archivo. Para llevarlos al EDL hay que restar `coverFrames/fps`.
+  Un comentario sobre los primeros `coverFrames` frames trata de la portada.
+- **Cambiar la portada desde la revisión del video:** llega como comentario general con
+  `request: {kind: "cover", basedOn: "<stem>" | null}`. Es un **cambio de la ronda**, como cualquier otro comentario
+  (flujo de arriba): `in_progress` con el plan; en `edl.next.json`, `"cover": "<stem>"` (o `null` = sin portada);
+  `prepared`. Al **Procesar** sale la versión siguiente del video con esa portada, y el comentario queda
+  `applied --applied-in <base>_v<NN+1>`. `basedOn` se valida como arriba: un stem de la pieza, del artefacto que le
+  toca a la orientación. Si no existe, es un `cover-4x5` o es del artefacto equivocado, el comentario va a `declined`
+  con la razón.
+- **Nunca se regenera solo:** elegir o aprobar un cover en su revisión (`choice.set`, *Approve as final*) no
+  re-renderiza el video. La portada del video cambia solo con un pedido (el comentario de arriba o un pedido por chat).
+
+
 ## Assets de publicación (covers, thumbnails y post)
 
 Covers (`cover-9x16`, `cover-4x5`), thumbnail (`thumb-16x9`) y texto del post (`post`) se revisan en Frameback con el

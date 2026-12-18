@@ -21,6 +21,29 @@ Publishing assets in their own folders: `entregas/<piece>/publicacion/<artifact>
   `basedOn` / `reviewId` resolution and the `note` example; `final/<piece>/` is written only by Frameback.
 - `SKILL.md`: folder structure and asset paths.
 
+Cover as the first frame of the video and as MP4 cover art (BL-010; Frameback BL-105, agreed ahead of its PROTOCOL
+text).
+
+- `gbo_render.py` and `reel_render.py`: `cover` in the EDL (the asset's full stem, or `null`) or `--cover <stem|path>`
+  opens the video with `coverFrames` frames of the chosen cover (`cover_frames` / `--cover-frames`, default 1, `0` =
+  none). A vertical video takes a `cover-9x16`, a horizontal one the `thumb-16x9` scaled to the video size, and a
+  `cover-4x5` is refused. A stem is resolved only inside the piece: `entregas/<pieza>/publicacion/<artefacto>/` (BL-009),
+  `entregas/<pieza>/`, then their `anteriores/`. The cover is composed in the final encode: in the ffmpeg filter (gbo_render;
+  reel_render `--captions ass`) or as an initial Remotion `Sequence`. Without a cover, renders are unchanged.
+- Cover art on by default: the cover as `v:1` with `attached_pic` disposition (`--no-cover-art`); the main video stays
+  `v:0`, H.264/AAC unchanged. In Remotion it is added with a remux (`-c copy`).
+- Every sidecar is in file time. Audio and burned captions shift by `coverFrames/fps`, and so do the `.timeline.json`
+  items and `duration`. The `.timeline.json` adds `coverFrames` and `cover` (asset stem or `null`), both additive.
+  `script_sidecar.py` shifts `.script.json` ranges and animations (`cover_offset`, or read from the timeline when run by hand).
+- Remotion template: new `src/CoverLead.tsx` (`withCover`, `coverFramesOf`); `GboMontage`, `GboReel`, `GboVertical`
+  and `GboLongform` are wrapped and count the cover frames in `calculateMetadata`. `reel_render.py` stops if the
+  composition did not add them (profile copies from before BL-010).
+- `references/frameback.md`: new section "Portada en el video": which cover is used, flags, times, comments, and
+  handling `request: {kind: "cover", basedOn: "<stem>"|null}` as a change of the round (`null` = no cover). Accepting a
+  cover never re-renders by itself. `references/remotion.md`: `withCover`, and the thumbnail render path under
+  `publicacion/thumb-16x9/`.
+
+## 0.6.0 — 2026-12-17
 Pick up Frameback agent requests from `contexto/pedidos/` (BL-005; Frameback PROTOCOL §11, §10.9 draft of BL-101).
 
 - New `scripts/pedidos.py` (stdlib only, run from the skill): `list` (pending and picked requests, oldest first;

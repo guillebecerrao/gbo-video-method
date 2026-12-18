@@ -17,7 +17,10 @@ Qué resuelve contra el render (formato de `guion.json` en `templates/guion.ejem
     `^[a-z0-9][a-z0-9._-]{0,63}$`), `video.hash` (sha1 de los primeros + últimos 64 KB, el mismo algoritmo que
     `video.fingerprint.hash` de Frameback) y `video.duration`
 
-Solo stdlib (ffprobe opcional, para la duración).
+Portada (BL-010): si el video abre con `coverFrames` frames de cover, `guion.json` sigue en tiempo del corte (sin
+portada) y el sidecar sale en tiempo del archivo (+ coverFrames/fps), igual que el `.timeline.json`.
+
+Solo stdlib (ffprobe opcional, para la duración y el fps).
 """
 
 from __future__ import annotations
@@ -264,8 +267,37 @@ def validate(doc: dict, where: str = "") -> None:
 
 # ------------------------------------------------------------------ main ----
 
+def shift_content(content: dict, offset: float) -> dict:
+    """Content time → file time (cover frames at the start, BL-010): section ranges and animation times + offset."""
+    if not offset:
+        return content
+    for sec in content["sections"]:
+        sec["ranges"] = [{"start": round(r["start"] + offset, 3), "end": round(r["end"] + offset, 3)}
+                         for r in sec["ranges"]]
+    for a in content["animations"]:
+        a["start"] = round(a["start"] + offset, 3)
+        if a["end"] is not None:
+            a["end"] = round(a["end"] + offset, 3)
+    return content
+
+
+def video_fps(path: Path) -> float | None:
+    """Frame rate of the first video stream that is not attached_pic (the cover art is v:1)."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
+                            "stream=r_frame_rate:stream_disposition=attached_pic", "-of", "json", str(path)],
+                           capture_output=True, text=True, timeout=30)
+        for st in json.loads(r.stdout).get("streams", []):
+            if not (st.get("disposition") or {}).get("attached_pic"):
+                a, _, b = st["r_frame_rate"].partition("/")
+                return float(a) / float(b or 1)
+    except Exception:
+        return None
+    return None
+
+
 def build(video: Path, guion: dict, cuts: list[dict] | None, version: int | None = None,
-          duration: float | None = None, warn=None) -> dict:
+          duration: float | None = None, warn=None, cover_offset: float = 0.0) -> dict:
     warn = warn or (lambda m: print(f"aviso (guion): {m}", file=sys.stderr))
     script_id, n = stem_identity(video.stem)
     if version is None:
@@ -286,7 +318,7 @@ def build(video: Path, guion: dict, cuts: list[dict] | None, version: int | None
         "video": {"file": video.name, "duration": duration, "hash": video_hash(video)},
         "title": guion["title"],
         "summary": _opt(guion, "summary"),
-        **_content(guion, cuts, warn, placed=True),
+        **shift_content(_content(guion, cuts, warn, placed=True), cover_offset),
         "original": None,
     }
     validate(doc)
@@ -300,9 +332,14 @@ def build(video: Path, guion: dict, cuts: list[dict] | None, version: int | None
 
 
 def write_script_sidecar(video: Path, edit_dir: Path, timeline: Path | None = None, edl: Path | None = None,
-                         guion: Path | None = None, version: int | None = None) -> Path | None:
+                         guion: Path | None = None, version: int | None = None,
+                         cover_offset: float | None = None) -> Path | None:
     """Write `<video stem>.script.json` next to the video. Returns None (and writes nothing) without guion.json.
-    Raises on errors: callers (the renders) catch, warn and keep their exit code."""
+    Raises on errors: callers (the renders) catch, warn and keep their exit code.
+
+    Cover frames (BL-010): `guion.json` and the EDL are in content time (the cut without the cover); the sidecar is
+    in file time. `cover_offset` = coverFrames/fps (the renders pass it); None = from the timeline's `coverFrames`
+    and the video's frame rate. Timeline cuts (already in file time) are taken back to content time first."""
     video = Path(video).resolve()
     gpath = Path(guion) if guion else Path(edit_dir) / "guion.json"
     if not gpath.is_file():
@@ -310,16 +347,25 @@ def write_script_sidecar(video: Path, edit_dir: Path, timeline: Path | None = No
     g = json.loads(gpath.read_text(encoding="utf-8"))
     tl_path = Path(timeline) if timeline else video.with_suffix(".timeline.json")
     cuts, duration = None, None
+    tl = None
     if tl_path.is_file():
         tl = json.loads(tl_path.read_text(encoding="utf-8"))
         cuts, duration = cuts_from_timeline(tl), tl.get("duration")
+    if cover_offset is None:
+        n = int((tl or {}).get("coverFrames") or 0)
+        fps = video_fps(video) if n else None
+        if n and not fps:
+            raise ValueError(f"el timeline declara coverFrames={n} pero no se pudo leer el fps de {video.name}")
+        cover_offset = n / fps if n else 0.0
+    if cuts and cover_offset:
+        cuts = [dict(c, start=round(c["start"] - cover_offset, 3), end=round(c["end"] - cover_offset, 3)) for c in cuts]
     elif edl and Path(edl).is_file():
         e = json.loads(Path(edl).read_text(encoding="utf-8"))
         if e.get("ranges"):
             cuts = cuts_from_edl(e)
             print("aviso (guion): sin .timeline.json; rangos aproximados desde el EDL", file=sys.stderr)
     duration = probe_duration(video) or duration
-    doc = build(video, g, cuts, version=version, duration=duration)
+    doc = build(video, g, cuts, version=version, duration=duration, cover_offset=cover_offset)
     out = video.with_suffix(".script.json")
     data = json.dumps(doc, ensure_ascii=False, indent=1)
     if len(data.encode("utf-8")) > 2 * 1024 * 1024:
