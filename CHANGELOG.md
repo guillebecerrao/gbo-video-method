@@ -1,6 +1,26 @@
 # Changelog
 
 ## Unreleased
+Publishing assets in their own folders: `entregas/<piece>/publicacion/<artifact>/` (BL-009; Frameback PROTOCOL §9.2,
+§10.1 as agreed in its BL-104). File names do not change, only folders.
+
+- `scripts/deliver.py`: a `cover-9x16`, `cover-4x5`, `thumb-16x9` or `post` round is delivered from
+  `entregas/<piece>/publicacion/<artifact>/`; the previous round (all its variants + its
+  `publicacion/<artifact>/review/<stem without letter>/`) is archived mirroring the tree in
+  `entregas/<piece>/anteriores/publicacion/<artifact>/`. An asset anywhere else (next to the video, in another
+  artifact's or piece's folder, flat in `entregas/`) is refused with the right folder. `--next` prints paths in
+  `publicacion/<artifact>/` (the prefix may be given with or without `publicacion/<artifact>/`) and counts
+  `publicacion/<artifact>/`, `anteriores/publicacion/<artifact>/`, their reviews and, read only, assets left by 0.6.0
+  directly in `entregas/<piece>/` (and its `anteriores/`, `review/`); a delivered number that is already used there is
+  refused. Those 0.6.0 assets are never moved (a notice says so; migrating old projects is Frameback's BL-106). The
+  video, its sidecars and its archive are unchanged; nothing is ever written in `final/`.
+- `references/nombres.md`: piece folder with `publicacion/<artifact>/` and `anteriores/publicacion/<artifact>/`;
+  `--next` and archive paths; the QA `find … -exec frameback check-name` also checks the files of
+  `publicacion/<artifact>/` and `anteriores/publicacion/<artifact>/` (not their `review/` dirs).
+- `references/frameback.md` § Assets de publicación: new paths for files, reviews, `frameback open`, delivery steps,
+  `basedOn` / `reviewId` resolution and the `note` example; `final/<piece>/` is written only by Frameback.
+- `SKILL.md`: folder structure and asset paths.
+
 Pick up Frameback agent requests from `contexto/pedidos/` (BL-005; Frameback PROTOCOL §11, §10.9 draft of BL-101).
 
 - New `scripts/pedidos.py` (stdlib only, run from the skill): `list` (pending and picked requests, oldest first;

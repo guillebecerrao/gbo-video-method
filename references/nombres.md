@@ -18,10 +18,17 @@ nombres. Si alguna vez difieren, **manda §9.3**.
 
 Cada archivo entregado vive en la carpeta de **su pieza**: `entregas/<pieza>/`, donde `<pieza>` es la parte de pieza
 del nombre (`reel`, `yt`, `feed` o `<formato>-<N>-<slug>`). **Siempre**, también cuando el proyecto tiene una sola pieza
-(`entregas/reel/`). Sus versiones previas, en `entregas/<pieza>/anteriores/`; lo aprobado lo copia Frameback a
-`final/<pieza>/` (PROTOCOL §9.2). Un archivo de otra pieza dentro de una carpeta de pieza Frameback lo lista como sin
-clasificar; los sueltos en `entregas/` solo se leen como legado del layout plano de 0.4.x. Las piezas se declaran en `proyecto.json` (`pieces: [{"id": …}]`, en el orden
-del proyecto). Ej.: `entregas/yt/ia_charla_yt_v03.mp4`, `entregas/reel-1-hook/ia_charla_reel-1-hook_cover-9x16_b_v01.jpg`.
+(`entregas/reel/`). Ahí va el video; los assets de publicación van **una carpeta por artefacto** en
+`entregas/<pieza>/publicacion/<artefacto>/` (`cover-9x16/`, `cover-4x5/`, `thumb-16x9/`, `post/`; PROTOCOL §9.2, §10.1,
+BL-104). Las versiones previas del video, en `entregas/<pieza>/anteriores/`; las de cada asset, en
+`entregas/<pieza>/anteriores/publicacion/<artefacto>/` (el mismo árbol, nunca planas en `anteriores/`). Lo aprobado lo
+copia Frameback a `final/<pieza>/` (video y assets juntos); gbo-video nunca escribe ahí. Un archivo de otra pieza dentro
+de una carpeta de pieza, o de otro artefacto dentro de `publicacion/<artefacto>/`, Frameback lo lista como sin
+clasificar; los sueltos en `entregas/` solo se leen como legado del layout plano de 0.4.x, y los assets sueltos en
+`entregas/<pieza>/` (como los dejaba 0.6.0) como legado de antes de BL-104 (no se migran; BL-106 de Frameback). Los
+**nombres no cambian**, solo las carpetas. Las piezas se declaran en `proyecto.json` (`pieces: [{"id": …}]`, en el
+orden del proyecto). Ej.: `entregas/yt/ia_charla_yt_v03.mp4`,
+`entregas/reel-1-hook/publicacion/cover-9x16/ia_charla_reel-1-hook_cover-9x16_b_v01.jpg`.
 
 ## Archivos
 
@@ -81,16 +88,23 @@ Norma: PROTOCOL §9.3, §10.1 y §10.9. Cada par (pieza, artefacto) cuenta por s
 - **`final`** lo pone solo Frameback al aprobar (copia en `final/<pieza>/`, sin letra); no consume número ni reinicia
   el contador.
 - **Nunca reusar un número** que el creador ya vio (también si se borró el archivo): eso es una ronda nueva.
-- Siguiente número sin calcular a mano: `python3 edit/deliver.py --next entregas/<pieza>/<base>_<pieza>_<artefacto>
-  [--variants N] [--ext jpg]` imprime los nombres de la ronda siguiente (mira `entregas/<pieza>/`, su `anteriores/` y
-  las carpetas `review/`; no escribe nada). Sin `_<artefacto>`, el del video. En el post, con `--variants` imprime
-  también el primario.
-- Al entregar la ronda nueva, `python3 edit/deliver.py <uno de sus archivos>` archiva la anterior **con todas sus
-  variantes** y su revisión (`review/<stem sin letra>/`, una por artefacto + versión) en `entregas/<pieza>/anteriores/`.
+- Siguiente número sin calcular a mano: `python3 edit/deliver.py --next
+  entregas/<pieza>/publicacion/<artefacto>/<base>_<pieza>_<artefacto> [--variants N] [--ext jpg]` imprime los nombres
+  de la ronda siguiente, ya en `publicacion/<artefacto>/` (no escribe nada). Recorre `publicacion/<artefacto>/`,
+  `anteriores/publicacion/<artefacto>/` y sus `review/`, y también, solo para contar, los assets que sigan en la
+  ubicación de 0.6.0 (`entregas/<pieza>/`, su `anteriores/` y sus `review/`): nunca reusa un número. Para el video,
+  `--next entregas/<pieza>/<base>_<pieza>` (mira `entregas/<pieza>/`, su `anteriores/` y las carpetas `review/`). En el
+  post, con `--variants` imprime también el primario.
+- Al entregar la ronda nueva, `python3 edit/deliver.py entregas/<pieza>/publicacion/<artefacto>/<uno de sus archivos>`
+  archiva la anterior **con todas sus variantes** y su revisión (`publicacion/<artefacto>/review/<stem sin letra>/`, una
+  por artefacto + versión) en `entregas/<pieza>/anteriores/publicacion/<artefacto>/`. Un asset fuera de
+  `publicacion/<artefacto>/` (p. ej. suelto en `entregas/<pieza>/`) no se entrega: `deliver.py` se niega y dice la ruta
+  correcta. Los de 0.6.0 que ya estaban en `entregas/<pieza>/` se quedan ahí (solo avisa).
 
-Ej. en `entregas/reel/`: `ia_charla_reel_v04.mp4`, `ia_charla_reel_cover-9x16_a_v02.jpg`,
-`ia_charla_reel_cover-9x16_b_v02.jpg`, `ia_charla_reel_post_v01.md`; en `anteriores/`,
-`ia_charla_reel_cover-9x16_{a,b}_v01.jpg` y `review/ia_charla_reel_cover-9x16_v01/`.
+Ej. en `entregas/reel/`: `ia_charla_reel_v04.mp4`; en `publicacion/cover-9x16/`, `ia_charla_reel_cover-9x16_a_v02.jpg`,
+`ia_charla_reel_cover-9x16_b_v02.jpg` y `review/ia_charla_reel_cover-9x16_v02/`; en `publicacion/post/`,
+`ia_charla_reel_post_v01.md`; en `anteriores/publicacion/cover-9x16/`, `ia_charla_reel_cover-9x16_{a,b}_v01.jpg` y
+`review/ia_charla_reel_cover-9x16_v01/`.
 
 ## Regex comprobable
 
@@ -104,8 +118,9 @@ archivo  = ^PARTE_PARTE_(reel|yt|feed)(-[1-9][0-9]*-PARTE)?(_(cover-9x16|cover-4
 
 ## Comprobar antes de entregar (QA, fase 8)
 
-Antes de avisar una entrega, comprobar los nombres de lo que queda en las carpetas de pieza `entregas/<pieza>/`, y que
-cada archivo esté en la carpeta de su pieza (la parte de pieza de su nombre = el nombre de la carpeta). **Manda el
+Antes de avisar una entrega, comprobar los nombres de lo que queda en las carpetas de pieza `entregas/<pieza>/` y en
+sus `publicacion/<artefacto>/` y `anteriores/publicacion/<artefacto>/`, y que cada archivo esté en la carpeta de su
+pieza (la parte de pieza de su nombre = el nombre de la carpeta) y, si es un asset, en la de su artefacto. **Manda el
 validador de Frameback**; la regex de arriba es la referencia solo cuando no está.
 
 - **Con Frameback** (`command -v frameback`) **y** una versión que tenga el comando (`frameback help | grep -q
@@ -113,14 +128,15 @@ validador de Frameback**; la regex de arriba es la referencia solo cuando no est
   «nombre inválido»):
 
   ```
-  find entregas -mindepth 2 -maxdepth 2 -type f ! -name '.*' \( -path 'entregas/reel*' -o -path 'entregas/yt*' -o -path 'entregas/feed*' \) -exec frameback check-name {} +
+  find entregas -mindepth 2 -maxdepth 5 -type f ! -name '.*' \( -path 'entregas/reel*' -o -path 'entregas/yt*' -o -path 'entregas/feed*' \) \( -path 'entregas/*/*' ! -path 'entregas/*/*/*' -o -path 'entregas/*/publicacion/*/*' ! -path 'entregas/*/publicacion/*/*/*' -o -path 'entregas/*/anteriores/publicacion/*/*' ! -path 'entregas/*/anteriores/publicacion/*/*/*' \) -exec frameback check-name {} +
   ```
 
-  Solo los archivos sueltos de cada carpeta de pieza: un glob como `entregas/*/*` también recibiría las carpetas
-  `anteriores/` y `review/` (las marcaría `fail`, `no_extension`) y los archivos de carpetas que no son pieza
-  (`entregas/muestras/`), que no siguen la convención ni hay que tocar. Lee solo el nombre base (los archivos no
-  necesitan existir), así que no ve la carpeta: que cada archivo esté en `entregas/<su pieza>/` se mira aparte
-  (`deliver.py` se niega a entregar uno fuera de su carpeta). En un proyecto que sigue en el layout plano de 0.4.x
+  Solo los archivos sueltos de cada carpeta de pieza y de cada `publicacion/<artefacto>/` (vigente y en
+  `anteriores/`): un glob como `entregas/*/*` también recibiría las carpetas `anteriores/`, `publicacion/` y `review/`
+  (las marcaría `fail`, `no_extension`), y los archivos de carpetas que no son pieza (`entregas/muestras/`), que no
+  siguen la convención ni hay que tocar. Lee solo el nombre base (los archivos no necesitan existir), así que no ve la
+  carpeta: que cada archivo esté en `entregas/<su pieza>/` o en `entregas/<su pieza>/publicacion/<su artefacto>/` se
+  mira aparte (`deliver.py` se niega a entregar uno fuera de su carpeta y dice cuál es). En un proyecto que sigue en el layout plano de 0.4.x
   (archivos sueltos en `entregas/`), el mismo comando con `find entregas -maxdepth 1 -type f ! -name '.*' …`.
   Exit `0` = todos válidos; `1` = alguno inválido (cada `fail` trae `code: reason`, p. ej. `bad_version: version 'v3'
   needs two digits (e.g. v03)`); `2` = error de uso. Con `--json` imprime `[{name, ok, parsed?, code?, reason?}]`.
