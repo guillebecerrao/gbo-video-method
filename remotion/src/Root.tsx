@@ -10,6 +10,13 @@ import { CoverProps, GboCover, GboCoverSolo, GboCoverSplit } from "./reel/GboCov
 import { GboMontage, MontageProps } from "./reel/GboMontage";
 import { GboThumb, ThumbProps } from "./long/GboThumb";
 import { Still } from "remotion";
+import { CoverLeadProps, coverFramesOf, withCover } from "./CoverLead";
+
+// Video compositions open with the chosen cover for `coverFrames` frames when the props carry `cover` (BL-010).
+const GboLongformC = withCover(GboLongform);
+const GboReelC = withCover(GboReel);
+const GboVerticalC = withCover(GboVertical);
+const GboMontageC = withCover(GboMontage);
 
 const LFPS = 30000 / 1001;
 const longDefaults: LongProps = { video: "preview_cut_v2.mp4", durationSec: 5, captions: [], chapters: [], cards: [], beats: [], lowerThirds: [] };
@@ -30,14 +37,14 @@ export const RemotionRoot: React.FC = () => (
   <>
   <Composition
     id="GboLongform"
-    component={GboLongform}
+    component={GboLongformC}
     fps={LFPS}
     width={1920}
     height={1080}
     durationInFrames={150}
-    defaultProps={longDefaults}
+    defaultProps={longDefaults as LongProps & CoverLeadProps}
     calculateMetadata={({ props }) => ({
-      durationInFrames: Math.round(props.durationSec * LFPS),
+      durationInFrames: Math.round(props.durationSec * LFPS) + coverFramesOf(props),
     })}
   />
   <Still id="GboThumb" component={GboThumb} width={1280} height={720}
@@ -50,39 +57,39 @@ export const RemotionRoot: React.FC = () => (
     defaultProps={{ layout: "split", left: { img: "" }, right: { img: "" }, kicker: "", title: "", foot: "" } as CoverProps} />
   <Composition
     id="GboReel"
-    component={GboReel}
+    component={GboReelC}
     fps={LFPS}
     width={1080}
     height={1920}
     durationInFrames={150}
-    defaultProps={reelDefaults}
+    defaultProps={reelDefaults as ReelProps & CoverLeadProps}
     calculateMetadata={({ props }) => ({
-      durationInFrames: Math.round(props.durationSec * LFPS),
+      durationInFrames: Math.round(props.durationSec * LFPS) + coverFramesOf(props),
     })}
   />
   <Composition
     id="GboVertical"
-    component={GboVertical}
+    component={GboVerticalC}
     fps={FPS}
     width={1080}
     height={1920}
     durationInFrames={FPS * 5}
-    defaultProps={defaultProps}
+    defaultProps={defaultProps as GboProps & CoverLeadProps}
     calculateMetadata={({ props }) => ({
-      durationInFrames: Math.round(props.durationSec * FPS),
+      durationInFrames: Math.round(props.durationSec * FPS) + coverFramesOf(props),
     })}
   />
   <Composition
     id="GboMontage"
-    component={GboMontage}
+    component={GboMontageC}
     fps={FPS}
     width={1080}
     height={1920}
     durationInFrames={FPS * 5}
-    defaultProps={{ video: "base_av.mp4", durationSec: 5, captions: [], cards: [], zooms: [], flashes: [] } as MontageProps}
+    defaultProps={{ video: "base_av.mp4", durationSec: 5, captions: [], cards: [], zooms: [], flashes: [] } as MontageProps & CoverLeadProps}
     calculateMetadata={({ props }) => ({
       fps: props.fps ?? FPS,
-      durationInFrames: Math.round(props.durationSec * (props.fps ?? FPS)),
+      durationInFrames: Math.round(props.durationSec * (props.fps ?? FPS)) + coverFramesOf(props),
     })}
   />
   </>

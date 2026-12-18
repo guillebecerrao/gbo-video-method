@@ -57,12 +57,20 @@ EDL (rutas relativas a la carpeta edit/, que por defecto es la del EDL):
   "cards":   [{"segment": 2, "at": 0.1, "dur": 2.0, "kicker": "Misión", "title": "café", "side": "left"}],
   "zooms":   [{"segment": 4, "s0": 1.0, "s1": 1.18, "ox": 0.6, "oy": 0.55, "at": 0, "dur": 1.5}],
   "flashes": [{"segment": 4, "at": 1.68, "dur": 0.2, "peak": 0.75}],
-  "remotion": {"composition": "MiReel", "props": {"captionY": 1340}}   # props extra para la composición
+  "remotion": {"composition": "MiReel", "props": {"captionY": 1340}},  # props extra para la composición
+  "cover": "ia_charla_reel_cover-9x16_b_v02", "cover_frames": 1   # opcional: portada al inicio (ver abajo)
 }
 Segmentos con "beats" van después del drop (o en cualquier parte si no hay drop: la grilla parte en 0).
 
 Remotion: la composición recibe {video, durationSec, captions, cards, zooms, flashes, ...remotion.props} y se
 renderiza desde GBO_REMOTION_DIR, o $GBO_VIDEO_PROFILE/remotion, o la plantilla remotion/ de la skill.
+
+Portada (BL-010): `cover` (stem del cover-9x16, solo dentro de entregas/<pieza>/; null = sin portada) o `--cover`
+(stem o ruta) abre el video con `cover_frames` frames (default 1; --cover-frames, 0 = sin portada en el video). En
+Remotion va como una Sequence inicial (props `cover` y `coverFrames`; la composición debe estar envuelta en
+`withCover`, ver references/remotion.md); con --captions ass, en el mismo filtro de ffmpeg. El cover va además como
+cover art del MP4 (v:1 attached_pic; --no-cover-art) y los tiempos del .timeline.json y del .script.json quedan en
+tiempo del archivo (+ cover_frames/fps).
 Necesita chunk/norm/ass_time de gbo_render.py (misma carpeta) y numpy.
 """
 from __future__ import annotations
@@ -82,7 +90,8 @@ if Path(_ff).is_dir():
     os.environ["PATH"] = _ff + os.pathsep + os.environ["PATH"]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from gbo_render import chunk, norm, ass_time  # noqa: E402
+from gbo_render import (chunk, norm, ass_time, add_cover_args, cover_settings, cover_input, cover_filter,  # noqa: E402
+                        cover_delay_samples, cover_art_args, shift_timeline)
 
 SR = 48000
 DEFAULT_VOICE_CHAIN = ("highpass=f=110,afftdn=nr=16:nf=-38:tn=1,"
@@ -181,6 +190,7 @@ def main():
     ap.add_argument("--work", type=Path, help="carpeta de intermedios (default: edit/work_preview|work_final)")
     ap.add_argument("--no-script", action="store_true",
                     help="no escribir el sidecar <salida>.script.json desde edit/guion.json (Frameback, opcional)")
+    add_cover_args(ap)
     a = ap.parse_args()
 
     edl = json.loads(a.edl.read_text())
@@ -191,6 +201,9 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     out = a.output.resolve()
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<pieza>/ en la primera entrega de la pieza
+    cover, cover_n = cover_settings(a.cover, a.no_cover, a.cover_frames, edl, out.parent, W, H)
+    cover_off = cover_n / FPS
+    cover_art = bool(cover) and not a.no_cover_art
     mus = edl["music"]
     bp = 60 / mus["bpm"]
     final_src = source_resolver(edl.get("sources"), edit, "sources")
@@ -481,6 +494,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                for f in edl.get("flashes", [])]
     props = {"video": "base_av.mp4", "durationSec": round(total, 3), "fps": FPS, "captions": rchunks,
              "cards": cards, "zooms": zooms, "flashes": flashes}
+    if cover and cover_n:   # Remotion: initial Sequence (withCover); props stay in content time
+        pub_cover = work / f"cover{cover.suffix.lower()}"
+        pub_cover.write_bytes(cover.read_bytes())
+        props.update({"cover": pub_cover.name, "coverFrames": cover_n})
     rem = edl.get("remotion", {})
     props.update(rem.get("props", {}))
     props_path = work / "props.json"
@@ -490,20 +507,49 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if cards or zooms or flashes:
             print("aviso: --captions ass ignora cards, zooms y flashes (solo Remotion)", file=sys.stderr)
         sub = str(ass).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
-        run(["ffmpeg", "-y", "-v", "error", "-i", str(base_av), "-vf", f"subtitles='{sub}'",
-             "-c:v", "libx264", "-preset", "veryfast" if a.preview else "medium",
-             "-crf", "26" if a.preview else "18", "-pix_fmt", "yuv420p", "-c:a", "copy", str(out)])
+        enc = ["-c:v:0", "libx264", "-preset", "veryfast" if a.preview else "medium",
+               "-crf", "26" if a.preview else "18", "-pix_fmt:v:0", "yuv420p"]
+        if not cover:
+            run(["ffmpeg", "-y", "-v", "error", "-i", str(base_av), "-vf", f"subtitles='{sub}'",
+                 *enc, "-c:a", "copy", str(out)])
+        else:   # cover frames in the same filter (one encode); audio from mix.wav, delayed cover_frames/fps
+            fg = [f"[0:v]subtitles='{sub}',format=yuv420p,setsar=1[main]"]
+            ins = ["-i", str(base_av), "-i", str(mixed)]
+            vout, af = "[main]", None
+            if cover_n:
+                ins += cover_input(cover, cover_n, str(FPS))
+                fg += [cover_filter(2, cover_n, W, H, str(FPS)), "[cov][main]concat=n=2:v=1:a=0[outv]"]
+                vout, af = "[outv]", f"adelay=delays={cover_delay_samples(cover_n, str(FPS), SR)}S:all=1"
+            art = []
+            if cover_art:
+                ins += ["-i", str(cover)]
+                art = cover_art_args(cover, 3 if cover_n else 2)
+            run(["ffmpeg", "-y", "-v", "error", *ins, "-filter_complex", ";".join(fg), "-map", vout, "-map", "1:a",
+                 *art, *(["-af", af] if af else []), *enc, "-c:a", "aac", "-b:a", "192k", "-ar", str(SR),
+                 "-movflags", "+faststart", str(out)])   # mix.wav already has the video's length
     else:
         comp = rem.get("composition")
         if not comp:
             sys.exit("falta remotion.composition en el EDL (o usar --captions ass)")
         rdir = remotion_dir()
-        cmd = ["npx", "remotion", "render", comp, str(out), f"--props={props_path}",
+        rout = work / f"{out.stem}.remotion.mp4" if cover_art else out
+        cmd = ["npx", "remotion", "render", comp, str(rout), f"--props={props_path}",
                f"--public-dir={work}", "--log=error"]
         cmd += ["--scale=0.5", "--crf=26"] if a.preview else ["--crf=18"]
         r = subprocess.run(cmd, cwd=rdir, capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit(f"remotion falló (en {rdir}):\n" + r.stderr[-3000:] + r.stdout[-2000:])
+        if cover_n:   # a composition without withCover ignores the cover: the sidecars would be off by n frames
+            nb = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
+                      "stream=nb_read_packets", "-of", "csv=p=0", str(rout)]).stdout.decode().strip()
+            want = round(round(total, 3) * FPS) + cover_n   # what Root's calculateMetadata asks for
+            if nb.isdigit() and int(nb) < want:
+                sys.exit(f"la composición {comp} no puso la portada ({nb} frames, se esperaban {want}): "
+                         f"envolverla en withCover (references/remotion.md § Portada en el video) o usar --no-cover")
+        if cover_art:   # cover art = a remux (-c copy), never a second encode
+            run(["ffmpeg", "-y", "-v", "error", "-i", str(rout), "-i", str(cover), "-map", "0:v:0", "-map", "0:a?",
+                 "-c", "copy", *cover_art_args(cover, 1), "-movflags", "+faststart", str(out)])
+            rout.unlink(missing_ok=True)
 
     # ---------- Frameback sidecar ----------
     cuts = [{"id": f"range:{i}", "type": "range", "start": round(s["_t0"], 3),
@@ -539,17 +585,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
               ("captions", "Captions", "segments", cap_items), ("words", "Words", "segments", word_items)]
     side = {"schemaVersion": 1, "video": out.name, "duration": round(total, 3), "origin": "gbo-video",
             "tracks": [{"id": i, "label": l, "kind": k, "items": it} for i, l, k, it in tracks if it]}
+    shift_timeline(side, cover_off, cover_n, cover)   # file time; declares coverFrames / cover
     out.with_suffix(".timeline.json").write_text(json.dumps(side, ensure_ascii=False, indent=1))
     (work / "timing.json").write_text(json.dumps(segs, ensure_ascii=False, indent=1))
     if not a.no_script and (edit / "guion.json").is_file():
         try:
             import script_sidecar  # junto a este script (scripts/ o la copia en edit/)
-            sp = script_sidecar.write_script_sidecar(out, edit)
+            sp = script_sidecar.write_script_sidecar(out, edit, cover_offset=cover_off)
             print(f"guion → {sp.name} (Frameback, opcional)")
         except Exception as e:  # el sidecar nunca debe romper un render
             print(f"aviso: no se escribió el guion de Frameback: {e}", file=sys.stderr)
     print(f"caption shifts: {[s.get('_cap_shift') for s in segs if s.get('captions')]}")
-    print(f"\nlisto: {out} ({total:.2f}s)")
+    print(f"\nlisto: {out} ({total + cover_off:.2f}s)")
 
 
 if __name__ == "__main__":
