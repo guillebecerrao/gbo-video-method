@@ -32,6 +32,14 @@ Sin Frameback la carpeta son archivos planos y esto no cambia nada.
    escuchando comentarios»). Sin el watch, los comentarios que el creador deje desde el teléfono no llegan a la sesión.
    Al arrancar el watch, atender primero los comentarios que ya estén pendientes (`frameback list <reviewDir> --json`).
    Si la sesión se cierra, el watch muere: la próxima sesión lo retoma con el mismo paso.
+7. **Vigilar los pedidos nuevos mientras la sesión esté abierta** (decisión de Guillermo, 2026-12-18: un pedido desde
+   Publish se toma solo, sin tener que ir al Mac a decir «revisa los pedidos»). Al abrir la sesión en un proyecto, después
+   del paso 1, dejar corriendo con la herramienta **Monitor** `python3 <skill>/scripts/pedidos.py -C <proyecto> watch`:
+   imprime una línea JSON (`request.pending`) por cada pedido nuevo sin `.status.json`, y no escribe nada. Cada línea
+   se atiende como un pedido más (pasos 2 a 6), sin esperar a que el creador lo diga. Esto cubre también el caso en que
+   no hay revisión de video escuchando o la revisión está enviada (Frameback no manda el aviso en vivo), y no depende
+   del comentario-aviso: si además llega el comentario con el mismo `requestId`, se atiende una sola vez, por el archivo.
+   Frameback nunca abre una sesión: sin una sesión abierta en el proyecto, el pedido espera a la próxima.
 
 El `.md` del pedido **nunca** se edita, mueve ni borra. Lo único que la skill escribe en `contexto/` es
 `pedidos/<id>.status.json` (atómico: temp oculto + rename; `agent: "gbo-video"`; nunca a través de un symlink). Un
