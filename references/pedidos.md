@@ -26,6 +26,12 @@ Sin Frameback la carpeta son archivos planos y esto no cambia nada.
    con la nota al día (`pick <id> --note "…"`) y se pregunta por chat o, si hay revisión abierta, con
    `frameback reply --ask`. `done` es cuando lo pedido quedó entregado, no cuando se aprueba (la aprobación es de
    Frameback).
+6. **Después de entregar, quedarse escuchando.** Si se entregó un video y Frameback está instalado, abrir su revisión
+   y **dejar corriendo el `frameback watch … --json --actor human,system` con la herramienta Monitor**
+   (`references/frameback.md` § Arranque) antes de cerrar el pedido, y avisarlo en la nota de `done` («revisión abierta,
+   escuchando comentarios»). Sin el watch, los comentarios que el creador deje desde el teléfono no llegan a la sesión.
+   Al arrancar el watch, atender primero los comentarios que ya estén pendientes (`frameback list <reviewDir> --json`).
+   Si la sesión se cierra, el watch muere: la próxima sesión lo retoma con el mismo paso.
 
 El `.md` del pedido **nunca** se edita, mueve ni borra. Lo único que la skill escribe en `contexto/` es
 `pedidos/<id>.status.json` (atómico: temp oculto + rename; `agent: "gbo-video"`; nunca a través de un symlink). Un

@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+Fix (BL-012, prueba real de Guillermo 2026-12-18):
+
+- `references/pedidos.md` paso 6 y `SKILL.md`: después de entregar un video por un pedido, abrir su revisión y dejar
+  `frameback watch` corriendo en Monitor (y atender los comentarios ya pendientes); sin eso, los comentarios desde el
+  teléfono no llegaban a la sesión.
+- `SKILL.md`: volver a copiar `scripts/` a `edit/` antes de cada render si los de la skill son más nuevos (una copia
+  vieja renderizó sin el ratio en el nombre).
+
+## 0.8.0 — 2026-12-18
 Aspect ratio in the video's name (BL-011; Frameback BL-109, PROTOCOL §9.3): `<topico>_<situacion>_<pieza>_<ratio>_vNN.<ext>`,
 ratio ∈ `9x16` | `4x5` | `16x9` | `1x1`. Only the video and its same-stem sidecars carry it; names without a ratio stay
 valid. Terms as in Frameback: `base` = `<topico>_<situacion>`, `seriesKey` = `<topico>_<situacion>_<pieza>` (no ratio).
@@ -22,6 +31,7 @@ valid. Terms as in Frameback: `base` = `<topico>_<situacion>`, `seriesKey` = `<t
 - `references/nombres.md`, `SKILL.md`, `references/frameback.md`, `references/remotion.md`: pattern, regex,
   examples (two ratios = two pieces: `reel` and `feed`), identity terms, one base per piece, `check-name`.
 
+## 0.7.0 — 2026-12-17
 Publishing assets in their own folders: `entregas/<piece>/publicacion/<artifact>/` (BL-009; Frameback PROTOCOL §9.2,
 §10.1 as agreed in its BL-104). File names do not change, only folders.
 
