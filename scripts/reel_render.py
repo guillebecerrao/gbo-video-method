@@ -65,7 +65,7 @@ Segmentos con "beats" van después del drop (o en cualquier parte si no hay drop
 Remotion: la composición recibe {video, durationSec, captions, cards, zooms, flashes, ...remotion.props} y se
 renderiza desde GBO_REMOTION_DIR, o $GBO_VIDEO_PROFILE/remotion, o la plantilla remotion/ de la skill.
 
-Portada (BL-010): `cover` (stem del cover-9x16, solo dentro de entregas/<pieza>/; null = sin portada) o `--cover`
+Portada (BL-010): `cover` (stem del cover según la relación de aspecto: cover-9x16, thumb-16x9 o cover-4x5; solo dentro de entregas/<pieza>/; null = sin portada) o `--cover`
 (stem o ruta) abre el video con `cover_frames` frames (default 1; --cover-frames, 0 = sin portada en el video). En
 Remotion va como una Sequence inicial (props `cover` y `coverFrames`; la composición debe estar envuelta en
 `withCover`, ver references/remotion.md); con --captions ass, en el mismo filtro de ffmpeg. El cover va además como

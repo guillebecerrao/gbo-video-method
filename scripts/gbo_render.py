@@ -29,7 +29,7 @@ Optional EDL keys:
     per b-roll: "at": [range_index, source_time]   anchor resolved to output time (survives re-cuts)
     "cards": [{"from": [i, t] | seconds, "to": [i, t] | seconds | "end", ...}]  timed overlays resolved to
                              output time and written to edit/<out stem>.cards.json (for Remotion props)
-    "cover": "<stem>" | null  cover that opens the video (cover-9x16 vertical, thumb-16x9 horizontal; never cover-4x5):
+    "cover": "<stem>" | null  cover that opens the video (by aspect ratio: 9:16 cover-9x16, 16:9 thumb-16x9, 4:5 cover-4x5):
                              the asset's full stem, resolved only inside entregas/<piece>/ (publicacion/<artifact>/ or
                              the piece folder); null = no cover. --cover overrides it (and also takes a path)
     "cover_frames": 1        cover frames at the start (default 1; 0 = no cover frames, cover art only). The cover is
@@ -126,11 +126,22 @@ def probe_duration(p: Path) -> float:
 
 # ----------------------------------------------------------------- cover ----
 # The chosen cover opens the video for `coverFrames` frames (composed in the final render, never a second pass) and
-# goes into the MP4 as cover art (attached_pic, v:1). Vertical video → cover-9x16; horizontal → thumb-16x9 scaled to
-# the video size; cover-4x5 never. Every sidecar is in file time: content times + coverFrames/fps.
+# goes into the MP4 as cover art (attached_pic, v:1). The artifact follows the video's aspect ratio (PROTOCOL §10.10,
+# 2 % tolerance): 9:16 → cover-9x16, 16:9 → thumb-16x9, 4:5 → cover-4x5 (all scaled to the video size); any other
+# ratio gets no cover. Every sidecar is in file time: content times + coverFrames/fps.
 
 COVER_IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
 COVER_ARTIFACT_RE = re.compile(r"_(?P<artifact>cover-9x16|cover-4x5|thumb-16x9)(?:_[a-z])?_(?:v\d{2,}|final)$")
+
+
+COVER_FOR_RATIO = (("cover-9x16", 9 / 16), ("thumb-16x9", 16 / 9), ("cover-4x5", 4 / 5))
+RATIO_TOLERANCE = 0.02
+
+
+def cover_artifact_for_size(W: int, H: int) -> str | None:
+    """The cover artifact a W×H video takes (§10.10), or None for any other aspect ratio."""
+    r = W / H
+    return next((art for art, want in COVER_FOR_RATIO if abs(r - want) / want <= RATIO_TOLERANCE), None)
 
 
 def cover_artifact(stem: str) -> str | None:
@@ -148,8 +159,9 @@ def resolve_cover(spec: str | None, piece_dir: Path, W: int, H: int, allow_path:
     if spec is None or str(spec).strip() == "":
         return None
     s = str(spec).strip()
-    vertical = H > W
-    want = "cover-9x16" if vertical else "thumb-16x9"
+    want = cover_artifact_for_size(W, H)
+    if want is None:
+        sys.exit(f"cover {s!r}: un video de {W}×{H} no lleva portada (solo 9:16, 16:9 y 4:5; PROTOCOL §10.10)")
     looks_like_path = "/" in s or "\\" in s or Path(s).suffix.lower() in COVER_IMAGE_EXT
     if looks_like_path:
         if not allow_path:
@@ -169,19 +181,17 @@ def resolve_cover(spec: str | None, piece_dir: Path, W: int, H: int, allow_path:
         if p is None:
             sys.exit(f"cover {s!r}: no está en {piece_dir}/publicacion/{art}/ ni en {piece_dir}/ (ni en anteriores/)")
     art = cover_artifact(p.stem)
-    if art == "cover-4x5":
-        sys.exit(f"cover {p.name}: el cover-4x5 nunca va en el video (vertical: cover-9x16; horizontal: thumb-16x9)")
     if art is not None and art != want:
-        sys.exit(f"cover {p.name}: un video {'vertical' if vertical else 'horizontal'} lleva un `{want}`, no `{art}`")
-    if art is None:   # explicit path without a canonical name: at least the orientation has to match
+        sys.exit(f"cover {p.name}: un video de {W}×{H} lleva un `{want}`, no `{art}`")
+    if art is None:   # explicit path without a canonical name: its aspect ratio has to match the video's
         r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                             "-of", "csv=p=0", str(p)], capture_output=True, text=True)
         try:
             iw, ih = (int(x) for x in r.stdout.strip().split(",")[:2])
         except ValueError:
             sys.exit(f"cover {p}: no se pudo leer la imagen")
-        if (ih > iw) != vertical:
-            sys.exit(f"cover {p.name}: {iw}×{ih} no calza con un video {'vertical' if vertical else 'horizontal'}")
+        if cover_artifact_for_size(iw, ih) != want:
+            sys.exit(f"cover {p.name}: {iw}×{ih} no calza con un video de {W}×{H} (lleva un `{want}`)")
     return p
 
 
@@ -246,7 +256,7 @@ def shift_timeline(sidecar: dict, offset: float, n: int, cover: Path | None) -> 
 def add_cover_args(ap) -> None:
     g = ap.add_argument_group("portada (cover como primer frame, references/frameback.md § Portada en el video)")
     g.add_argument("--cover", metavar="STEM|RUTA",
-                   help="cover del video: stem completo del asset (cover-9x16 vertical / thumb-16x9 horizontal), "
+                   help="cover del video: stem completo del asset (según la relación de aspecto: 9:16 cover-9x16, 16:9 thumb-16x9, 4:5 cover-4x5), "
                         "buscado en entregas/<pieza>/publicacion/<artefacto>/ y entregas/<pieza>/, o una ruta "
                         "explícita a la imagen. Default: \"cover\" del EDL (stem o null)")
     g.add_argument("--cover-frames", type=int, metavar="N",

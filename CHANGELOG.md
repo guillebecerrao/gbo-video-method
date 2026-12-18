@@ -26,8 +26,8 @@ text).
 
 - `gbo_render.py` and `reel_render.py`: `cover` in the EDL (the asset's full stem, or `null`) or `--cover <stem|path>`
   opens the video with `coverFrames` frames of the chosen cover (`cover_frames` / `--cover-frames`, default 1, `0` =
-  none). A vertical video takes a `cover-9x16`, a horizontal one the `thumb-16x9` scaled to the video size, and a
-  `cover-4x5` is refused. A stem is resolved only inside the piece: `entregas/<pieza>/publicacion/<artefacto>/` (BL-009),
+  none). The artifact follows the video's aspect ratio (PROTOCOL §10.10, 2 % tolerance): 9:16 →
+  `cover-9x16`, 16:9 → `thumb-16x9`, 4:5 → `cover-4x5`, scaled to the video size; any other ratio gets no cover. A stem is resolved only inside the piece: `entregas/<pieza>/publicacion/<artefacto>/` (BL-009),
   `entregas/<pieza>/`, then their `anteriores/`. The cover is composed in the final encode: in the ffmpeg filter (gbo_render;
   reel_render `--captions ass`) or as an initial Remotion `Sequence`. Without a cover, renders are unchanged.
 - Cover art on by default: the cover as `v:1` with `attached_pic` disposition (`--no-cover-art`); the main video stays

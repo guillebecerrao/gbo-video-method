@@ -164,8 +164,9 @@ ve en el Finder y en las apps). Lo hacen `gbo_render.py` y `reel_render.py` en e
 dentro del filtro de la pasada final; en Remotion, con una `Sequence` inicial (`withCover`,
 `references/remotion.md` § Portada en el video). No hay una segunda codificación.
 
-- **Qué cover:** en video vertical, un `cover-9x16`; en horizontal, el `thumb-16x9` escalado al tamaño del video. El
-  `cover-4x5` nunca va en el video (el render se niega). Se indica con el **stem completo** del asset en el EDL
+- **Qué cover:** lo decide la relación de aspecto del video (PROTOCOL §10.10, tolerancia 2 %): 9:16 → `cover-9x16`,
+  16:9 → `thumb-16x9`, 4:5 → `cover-4x5` (un feed 4:5 abre con su cover 4:5), siempre escalado al tamaño del video.
+  Otra relación (1:1, por ejemplo) no lleva portada y el render se niega si se pide una. Se indica con el **stem completo** del asset en el EDL
   (`"cover": "ia_charla_reel_cover-9x16_b_v02"`, o `null` = sin portada) o con `--cover <stem|ruta>`. El stem es un
   identificador, no una ruta: se busca solo dentro de la pieza, en `entregas/<pieza>/publicacion/<artefacto>/` y en
   `entregas/<pieza>/` (después en sus `anteriores/`). La ruta explícita solo vale con `--cover`. Sin `cover` en el EDL
@@ -187,7 +188,7 @@ dentro del filtro de la pasada final; en Remotion, con una `Sequence` inicial (`
   (flujo de arriba): `in_progress` con el plan; en `edl.next.json`, `"cover": "<stem>"` (o `null` = sin portada);
   `prepared`. Al **Procesar** sale la versión siguiente del video con esa portada, y el comentario queda
   `applied --applied-in <base>_v<NN+1>`. `basedOn` se valida como arriba: un stem de la pieza, del artefacto que le
-  toca a la orientación. Si no existe, es un `cover-4x5` o es del artefacto equivocado, el comentario va a `declined`
+  toca a la relación de aspecto del video (`request.artifact`). Si no existe o es de otro artefacto, el comentario va a `declined`
   con la razón.
 - **Nunca se regenera solo:** elegir o aprobar un cover en su revisión (`choice.set`, *Approve as final*) no
   re-renderiza el video. La portada del video cambia solo con un pedido (el comentario de arriba o un pedido por chat).
