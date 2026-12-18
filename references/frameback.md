@@ -7,14 +7,13 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
 
 - **Detección** (una vez por sesión): `command -v frameback`. Si no está, no insistir ni instalar nada sin que
   el creador lo pida; seguir el flujo estándar. (Instalación: `npm install -g frameback`; para desarrollarlo, `npm link` en el clon.)
-  Los comentarios generales (abajo) y `check-name` (QA, `references/nombres.md`) requieren una versión con soporte de
-  PROTOCOL §3.1 (posterior a 0.1.2): ver `frameback --version` / `frameback help | grep check-name`; para actualizar,
-  `npm install -g frameback@latest` cuando esa versión esté publicada, o `npm link` en un clon de `main`. Con una
-  versión anterior todo lo demás funciona igual; solo no se ven esos comentarios en `list`/`show`/MCP.
-  Los adjuntos en el hilo (`reply --attach`, `--general`, `--ask`; § Devolver archivos en el hilo) requieren una
-  versión posterior a 0.1.x (PROTOCOL §3.2, BL-089): detectarlo con `frameback help reply | grep -q -- --attach` (no
-  con `--version`: un clon de `main` puede seguir diciendo 0.1.1). Sin eso, `reply` solo lleva texto: decir las rutas
-  en el mensaje y por chat, como antes.
+- **Versión recomendada: 0.2.0 o posterior** (`frameback --version`; actualizar con `npm install -g frameback@latest`).
+  Trae todo lo que usa esta skill: comentarios generales y `check-name` (PROTOCOL §3.1), adjuntos en el hilo
+  (`reply --attach`, `--general`, `--ask`; §3.2), pedidos `generate`/`redo`/`cover` en `watch --json` y `list --json`
+  (§10–11), la pestaña Requests y el estado del pedido donde se pidió. Con una 0.1.x lo básico funciona, pero no se ven
+  los comentarios generales ni llegan los pedidos, y `reply` solo lleva texto: decir las rutas en el mensaje y por chat.
+  Con un clon de `main` el número puede quedar atrás: detectar por comando (`frameback help | grep -q check-name`,
+  `frameback help reply | grep -q -- --attach`).
 - **Cuándo:** al entregar un preview (⏸ fase 6) o un final (⏸ fase 8), si el creador pide revisar con Frameback o ya lo
   usa en el proyecto (existe `entregas/<pieza>/review/`, o `edit/review/` en proyectos anteriores a la plantilla).
 - **Rutas:** en proyectos con la plantilla (`proyecto.json`, ver SKILL.md § Estructura de carpeta por video) el video
