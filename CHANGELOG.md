@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 — 2026-12-18
 Pedidos tomados solos mientras la sesión está abierta (BL-013, pedido de Guillermo 2026-12-18):
 
 - `scripts/pedidos.py watch [--every 5] [--include-existing]`: imprime una línea JSON por cada pedido nuevo pendiente
