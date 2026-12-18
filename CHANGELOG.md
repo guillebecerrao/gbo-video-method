@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+Pedidos tomados solos mientras la sesión está abierta (BL-013, pedido de Guillermo 2026-12-18):
+
+- `scripts/pedidos.py watch [--every 5] [--include-existing]`: imprime una línea JSON por cada pedido nuevo pendiente
+  (para la herramienta Monitor); solo lee, sin dependencias.
+- `references/pedidos.md` paso 7 y `SKILL.md`: al abrir la sesión, dejar `pedidos.py watch` en Monitor y atender cada
+  pedido nuevo sin esperar a que el creador lo pida; no depende del aviso en vivo de la revisión.
+
 Fix (BL-012, prueba real de Guillermo 2026-12-18):
 
 - `references/pedidos.md` paso 6 y `SKILL.md`: después de entregar un video por un pedido, abrir su revisión y dejar

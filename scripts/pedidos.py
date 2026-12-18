@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import time
 import os
 import re
 import secrets
@@ -301,6 +302,34 @@ def cmd_state(project: Path, pedidos: Path, args) -> int:
     return 0
 
 
+def cmd_watch(project: Path, pedidos: Path, args) -> int:
+    """One line per request that becomes pending while the session is open (for the Monitor tool).
+
+    Polls the folder (stdlib only, no fswatch): every `--every` seconds it prints a JSON line for each request with no
+    status sidecar that it had not printed yet. With `--include-existing` the ones already pending at start come first.
+    Never writes anything; the session still answers each request with pick/done/decline.
+    """
+    seen: set[str] = set()
+    first = True
+    while True:
+        try:
+            rows = [r for r in scan(pedidos) if r["state"] == "pending"]
+        except SystemExit:
+            rows = []
+        for r in rows:
+            if r["id"] in seen:
+                continue
+            seen.add(r["id"])
+            if first and not args.include_existing:
+                continue
+            s = summary(project, r)
+            print(json.dumps({"event": "request.pending", "id": s["id"], "kind": s["kind"],
+                              "pieces": s["pieces"], "artifact": (s["asset"] or {}).get("artifact"),
+                              "file": s["file"]}, ensure_ascii=False), flush=True)
+        first = False
+        time.sleep(args.every)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -311,6 +340,9 @@ def main() -> None:
     p = sub.add_parser("list", help="pending and picked requests, oldest first")
     p.add_argument("--all", action="store_true", help="also done and declined")
     p.add_argument("--json", action="store_true")
+    p = sub.add_parser("watch", help="print one JSON line per new pending request (run it with Monitor)")
+    p.add_argument("--every", type=float, default=5.0, help="seconds between checks (default 5)")
+    p.add_argument("--include-existing", action="store_true", help="also print the requests already pending at start")
     p = sub.add_parser("show", help="header, state, refs check and the (untrusted) text of one request")
     p.add_argument("id")
     p.add_argument("--json", action="store_true")
@@ -324,7 +356,7 @@ def main() -> None:
     if not project.is_dir():
         die(f"{project} is not a folder")
     pedidos = context_dir(project) / "pedidos"
-    handler = {"list": cmd_list, "show": cmd_show}.get(args.cmd, cmd_state)
+    handler = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch}.get(args.cmd, cmd_state)
     sys.exit(handler(project, pedidos, args))
 
 
