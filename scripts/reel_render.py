@@ -95,7 +95,8 @@ sys.path.insert(0, str(HERE))
 from gbo_render import (chunk, norm, ass_time, add_cover_args, cover_settings, cover_input, cover_filter,  # noqa: E402
                         cover_delay_samples, cover_art_args, shift_timeline)
 from gbo_render import cover_artifact_for_size  # noqa: E402
-from deliver import name_with_ratio, probe_size  # noqa: E402  (BL-011: the name says the real output ratio)
+from gbo_render import _load_deliver  # noqa: E402
+name_with_ratio, probe_size = _load_deliver("name_with_ratio", "probe_size")  # BL-011: the name says the real output ratio
 
 SR = 48000
 DEFAULT_VOICE_CHAIN = ("highpass=f=110,afftdn=nr=16:nf=-38:tn=1,"

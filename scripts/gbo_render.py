@@ -60,7 +60,25 @@ sys.path.insert(0, str(Path(os.environ.get("VIDEO_USE_DIR", Path.home() / "Devel
 import render  # noqa: E402
 # deliver.py (stdlib, next to this script in scripts/ or in the project's edit/): names and aspect ratios (BL-011)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from deliver import name_with_ratio  # noqa: E402
+
+
+def _load_deliver(*names):
+    """deliver.py next to this script; if that copy predates BL-011 (an old edit/ copy), the skill's own one."""
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for d in (here, Path.home() / ".claude/skills/gbo-video/scripts"):
+        f = d / "deliver.py"
+        if not f.is_file():
+            continue
+        spec = importlib.util.spec_from_file_location(f"gbo_deliver_{abs(hash(str(f)))}", f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if all(hasattr(mod, n) for n in names):
+            return [getattr(mod, n) for n in names]
+    sys.exit("deliver.py con soporte de ratio (BL-011) no encontrado: copia scripts/deliver.py junto a este script")
+
+
+(name_with_ratio,) = _load_deliver("name_with_ratio")
 
 FPS = "24"
 HFLIP = False  # set from edl["hflip"]: mirror-correct selfie footage
