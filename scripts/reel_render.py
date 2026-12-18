@@ -3,6 +3,8 @@
     python edit/reel_render.py edit/edl.json --preview -o entregas/reel/ia_charla-agentes_reel_v01.mp4
     python edit/reel_render.py edit/edl.json -o entregas/reel/ia_charla-agentes_reel_v02.mp4
     python edit/reel_render.py edit/edl.json -o entregas/reel/ia_charla-agentes_reel_v02.mp4 --captions ass   # sin Remotion
+    (la salida lleva el ratio de su tamaño real, BL-011: -o …_reel_v01.mp4 escribe …_reel_9x16_v01.mp4; un -o con
+    otro ratio se rechaza; con Remotion se mide el archivo que sale de la composición)
     (nombres: references/nombres.md; un solo contador de preview a final; -o en entregas/<pieza>/, una carpeta por
     pieza: reel | yt | feed | reel-N-slug, se crea si falta; es lo que el creador revisa; luego edit/deliver.py
     archiva la anterior. Proyectos sin proyecto.json siguen renderizando a edit/)
@@ -92,6 +94,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from gbo_render import (chunk, norm, ass_time, add_cover_args, cover_settings, cover_input, cover_filter,  # noqa: E402
                         cover_delay_samples, cover_art_args, shift_timeline)
+from gbo_render import cover_artifact_for_size  # noqa: E402
+from gbo_render import _load_deliver  # noqa: E402
+name_with_ratio, probe_size = _load_deliver("name_with_ratio", "probe_size")  # BL-011: the name says the real output ratio
 
 SR = 48000
 DEFAULT_VOICE_CHAIN = ("highpass=f=110,afftdn=nr=16:nf=-38:tn=1,"
@@ -200,6 +205,8 @@ def main():
     work = (a.work or edit / ("work_preview" if a.preview else "work_final")).resolve()
     work.mkdir(parents=True, exist_ok=True)
     out = a.output.resolve()
+    if a.captions == "ass":   # ffmpeg renders W×H; with Remotion the composition decides: checked after the render
+        out = name_with_ratio(out, W, H, "reel_render")
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<pieza>/ en la primera entrega de la pieza
     cover, cover_n = cover_settings(a.cover, a.no_cover, a.cover_frames, edl, out.parent, W, H)
     cover_off = cover_n / FPS
@@ -532,7 +539,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if not comp:
             sys.exit("falta remotion.composition en el EDL (o usar --captions ass)")
         rdir = remotion_dir()
-        rout = work / f"{out.stem}.remotion.mp4" if cover_art else out
+        rout = work / f"{out.stem}.remotion.mp4"   # renamed/moved once its real size is known (BL-011)
         cmd = ["npx", "remotion", "render", comp, str(rout), f"--props={props_path}",
                f"--public-dir={work}", "--log=error"]
         cmd += ["--scale=0.5", "--crf=26"] if a.preview else ["--crf=18"]
@@ -546,10 +553,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             if nb.isdigit() and int(nb) < want:
                 sys.exit(f"la composición {comp} no puso la portada ({nb} frames, se esperaban {want}): "
                          f"envolverla en withCover (references/remotion.md § Portada en el video) o usar --no-cover")
+        size = probe_size(rout)
+        if size:   # the composition's real size names the file (a -o with another ratio is refused)
+            out = name_with_ratio(out, *size, "reel_render")
+            if cover and cover_artifact_for_size(*size) != cover_artifact_for_size(W, H):
+                print(f"aviso: la salida mide {size[0]}x{size[1]} y la portada se eligió para {W}x{H}: el cover "
+                      "sigue a la medida del video; revisa --cover o usa --no-cover", file=sys.stderr)
         if cover_art:   # cover art = a remux (-c copy), never a second encode
             run(["ffmpeg", "-y", "-v", "error", "-i", str(rout), "-i", str(cover), "-map", "0:v:0", "-map", "0:a?",
                  "-c", "copy", *cover_art_args(cover, 1), "-movflags", "+faststart", str(out)])
             rout.unlink(missing_ok=True)
+        else:
+            os.replace(rout, out)
 
     # ---------- Frameback sidecar ----------
     cuts = [{"id": f"range:{i}", "type": "range", "start": round(s["_t0"], 3),

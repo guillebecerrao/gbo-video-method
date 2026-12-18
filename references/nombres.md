@@ -33,13 +33,23 @@ orden del proyecto). Ej.: `entregas/yt/ia_charla_yt_v03.mp4`,
 ## Archivos
 
 ```
-<topico>_<situacion>_<formato>[_<artefacto>][_<variante>]_<vNN|final>.<ext>
+<topico>_<situacion>_<formato>[_<ratio>|_<artefacto>][_<variante>]_<vNN|final>.<ext>
 ```
 - **Sin fecha** (la fecha ya está en la carpeta).
 - **Partes**: minúsculas, sin tildes ni ñ; `-` dentro de cada parte, `_` solo entre partes.
 - **formato** ∈ `reel` | `yt` | `feed`. Una sola pieza de ese formato: `reel` a secas. Varias piezas del mismo
   formato: **todas**, también la primera, llevan `<formato>-<N>-<slug>`, con número **y** slug, numeradas desde 1
   (`reel-1-hook`, `reel-2-backstage`). `reel-2` sin slug y `reel-0-x` son inválidos.
+- **ratio** (opcional, solo el video; BL-011, Frameback BL-109): `9x16` | `4x5` | `16x9` | `1x1`, justo después de la
+  pieza: `ia_charla-agentes_reel_9x16_v04.mp4`. Lo llevan **solo el video y sus sidecars de mismo stem**; un asset
+  nunca (su artefacto ya dice el formato): un nombre con ratio **y** artefacto es inválido (`ratio_with_artifact`).
+  Los renders (`gbo_render.py`, `reel_render.py`) escriben el ratio de su **tamaño real** de salida (tolerancia 2 %:
+  un preview de 540x960 es `9x16`, 1080x1350 es `4x5`): con `-o …_reel_v04.mp4` escriben `…_reel_9x16_v04.mp4`, y se
+  niegan si el `-o` declara otro ratio. Si el tamaño no calza con ninguno, el nombre va sin ratio y avisan. Los nombres
+  sin ratio (todos los de antes) **siguen siendo válidos**; ahí Frameback usa el ratio medido. **Una pieza, un ratio**:
+  dos ratios a la vez son dos piezas (`reel` en 9x16 y `feed` en 4x5); si cambia entre versiones, `deliver.py` solo
+  avisa. El final **conserva el ratio** (`…_reel_9x16_v04.mp4` → `…_reel_9x16_final.mp4`). La portada del video la
+  elige su tamaño medido, no el nombre (`references/frameback.md` § Portada en el video).
 - **artefacto** (opcional; sin él, es el video): `cover-9x16` | `cover-4x5` | `thumb-16x9` | `post`. Cada uno lleva
   su **propio contador** por pieza (§ Contador por artefacto).
 - **variante** (opcional): una letra `a`–`z`, justo antes de la versión. Las variantes de una ronda comparten `vNN`.
@@ -47,34 +57,47 @@ orden del proyecto). Ej.: `entregas/yt/ia_charla_yt_v03.mp4`,
   aprobar (copia); gbo-video nunca crea un `_final`. El final **no lleva la letra de variante**: aprobar
   `…_cover-9x16_b_v02.jpg` da `…_cover-9x16_final.jpg` (nunca `_<letra>_final`).
 - **Extensión** siempre en minúsculas (`.mp4`, no `.MP4`).
-- **Sidecars** con el mismo stem que su video: `.srt`, `.timeline.json`, `.script.json`.
+- **Sidecars** con el mismo stem que su video (ratio incluido): `.srt`, `.timeline.json`, `.script.json`.
+- **Identidad** (PROTOCOL §9.3, mismos términos que Frameback): `base` = `<topico>_<situacion>`; `seriesKey` =
+  `<topico>_<situacion>_<pieza>` (más `_<artefacto>` en un asset), **sin ratio**; `stem` = el nombre sin extensión,
+  literal (con ratio). El contador y el archivado comparan `seriesKey` + versión, nunca el stem: `…_reel_v03` →
+  `…_reel_9x16_v04` es una sola serie.
+- **Una base por pieza** (§9.3): todo archivo de una pieza empieza con la misma `base` que el video de la pieza (la de
+  la carpeta del proyecto si un video de la pieza la usa; si no, la de su video de versión más alta). Un archivo con
+  otra base (`otroproj_x_reel_cover-9x16_a_v03.png` en `entregas/reel/`) Frameback lo deja sin clasificar y no lo
+  acepta como cover ni como final (`400 foreign_base`); `deliver.py` y `--next` avisan.
 
 Ejemplos válidos:
 ```
-ia_charla-agentes_reel_v01.mp4
-ia_charla-agentes_reel_v01.srt
-ia_charla-agentes_reel_v01.timeline.json
-ia_charla-agentes_yt_v03.mp4
+ia_charla-agentes_reel_v01.mp4                 # sin ratio: sigue siendo válido
+ia_charla-agentes_reel_9x16_v02.mp4            # misma serie que v01
+ia_charla-agentes_reel_9x16_v02.srt
+ia_charla-agentes_reel_9x16_v02.timeline.json
+ia_charla-agentes_yt_16x9_v03.mp4
+ia_charla-agentes_feed_4x5_v01.mp4             # otro ratio del mismo material = otra pieza (feed)
 ia_charla-agentes_yt_thumb-16x9_v01.png
 ia_charla-agentes_reel_cover-9x16_b_v02.jpg
 ia_ministra-ciencia-evento_reel-1-discurso_v01.mp4
 ia_ministra-ciencia-evento_reel-2-backstage_v01.mp4
 marca-personal_rutina-manana_feed_post_v01.md
 ia_charla-agentes_reel_final.mp4          # solo Frameback
+ia_charla-agentes_reel_9x16_final.mp4     # solo Frameback (el final conserva el ratio)
 ia_charla-agentes_reel_cover-9x16_final.jpg   # solo Frameback (aprobada la variante b)
 ```
 Inválidos: `ia_charla-agentes_reel-2_v01.mp4` (sin slug), `ia_charla-agentes_reel_v3.mp4` (un dígito),
 `IA_Charla_reel_v01.mp4` (mayúsculas), `ia_tecnología_reel_v01.mp4` (tilde), `2026-11-20_ia_charla_reel_v01.mp4`
 (fecha en el archivo), `ia_charla_youtube_v01.mp4` (formato fuera de la lista), `ia_charla-agentes_reel-0-hook_v01.mp4`
 (número 0), `ia_charla-agentes_reel_v01.MP4` (extensión en mayúsculas), `ia_charla-agentes_reel_cover-9x16_b_final.jpg`
-(final con letra de variante).
+(final con letra de variante), `ia_charla-agentes_reel_9x16_cover-9x16_v01.jpg` (ratio y artefacto a la vez),
+`ia_charla-agentes_reel_post_9x16_v01.md` (ídem), `ia_charla-agentes_9x16_reel_v01.mp4` (el ratio va después de la
+pieza), `ia_charla-agentes_reel_3x4_v01.mp4` (ratio fuera de la lista: con otro tamaño, sin ratio).
 
 ## Contador por artefacto
 
 Norma: PROTOCOL §9.3, §10.1 y §10.9. Cada par (pieza, artefacto) cuenta por su lado:
 
-- **Video** (sin sufijo de artefacto): un solo contador de los previews al final (`SKILL.md` § Versionado de
-  entregables).
+- **Video** (sin sufijo de artefacto): un solo contador por pieza, con o sin ratio, de los previews al final
+  (`SKILL.md` § Versionado de entregables): `…_reel_v03` → `…_reel_9x16_v04`.
 - **`cover-9x16`, `cover-4x5`, `thumb-16x9`, `post`**: contador propio `v01`, `v02`… que **no sigue al video** ni a los
   otros artefactos. El reel puede ir en `v05` con su cover en `v02` y el post en `v01`. Empieza en `v01` con la primera
   ronda de ese artefacto en esa pieza.
@@ -93,7 +116,9 @@ Norma: PROTOCOL §9.3, §10.1 y §10.9. Cada par (pieza, artefacto) cuenta por s
   de la ronda siguiente, ya en `publicacion/<artefacto>/` (no escribe nada). Recorre `publicacion/<artefacto>/`,
   `anteriores/publicacion/<artefacto>/` y sus `review/`, y también, solo para contar, los assets que sigan en la
   ubicación de 0.6.0 (`entregas/<pieza>/`, su `anteriores/` y sus `review/`): nunca reusa un número. Para el video,
-  `--next entregas/<pieza>/<base>_<pieza>` (mira `entregas/<pieza>/`, su `anteriores/` y las carpetas `review/`). En el
+  `--next entregas/<pieza>/<base>_<pieza>[_<ratio>]` (mira `entregas/<pieza>/`, su `anteriores/` y las carpetas
+  `review/`; cuenta la serie con y sin ratio). Con ratio en el prefijo lo usa (y avisa si cambia respecto de la versión
+  anterior); sin ratio propone el de la última versión (el del nombre o, si no lo tiene, el medido con `ffprobe`). En el
   post, con `--variants` imprime también el primario.
 - Al entregar la ronda nueva, `python3 edit/deliver.py entregas/<pieza>/publicacion/<artefacto>/<uno de sus archivos>`
   archiva la anterior **con todas sus variantes** y su revisión (`publicacion/<artefacto>/review/<stem sin letra>/`, una
@@ -101,19 +126,20 @@ Norma: PROTOCOL §9.3, §10.1 y §10.9. Cada par (pieza, artefacto) cuenta por s
   `publicacion/<artefacto>/` (p. ej. suelto en `entregas/<pieza>/`) no se entrega: `deliver.py` se niega y dice la ruta
   correcta. Los de 0.6.0 que ya estaban en `entregas/<pieza>/` se quedan ahí (solo avisa).
 
-Ej. en `entregas/reel/`: `ia_charla_reel_v04.mp4`; en `publicacion/cover-9x16/`, `ia_charla_reel_cover-9x16_a_v02.jpg`,
+Ej. en `entregas/reel/`: `ia_charla_reel_9x16_v04.mp4`; en `publicacion/cover-9x16/`, `ia_charla_reel_cover-9x16_a_v02.jpg`,
 `ia_charla_reel_cover-9x16_b_v02.jpg` y `review/ia_charla_reel_cover-9x16_v02/`; en `publicacion/post/`,
 `ia_charla_reel_post_v01.md`; en `anteriores/publicacion/cover-9x16/`, `ia_charla_reel_cover-9x16_{a,b}_v01.jpg` y
 `review/ia_charla_reel_cover-9x16_v01/`.
 
 ## Regex comprobable
 
-Réplica de `ASSET_NAME_RE` (§9.3). La regex sola no rechaza `_<letra>_final`: esa regla es de esta convención.
+Réplica de `ASSET_NAME_RE` (§9.3, con el ratio de BL-109). La regex sola no rechaza `_<letra>_final`: esa regla es de
+esta convención. El ratio y el artefacto son excluyentes (una sola alternativa).
 
 ```
 PARTE    = [a-z0-9]+(-[a-z0-9]+)*
 carpeta  = ^[0-9]{4}-[0-9]{2}-[0-9]{2}_PARTE_PARTE$
-archivo  = ^PARTE_PARTE_(reel|yt|feed)(-[1-9][0-9]*-PARTE)?(_(cover-9x16|cover-4x5|thumb-16x9|post))?(_[a-z])?_(v[0-9]{2,}|final)\.[a-z0-9]+(\.[a-z0-9]+)*$
+archivo  = ^PARTE_PARTE_(reel|yt|feed)(-[1-9][0-9]*-PARTE)?(_(9x16|4x5|16x9|1x1)|_(cover-9x16|cover-4x5|thumb-16x9|post))?(_[a-z])?_(v[0-9]{2,}|final)\.[a-z0-9]+(\.[a-z0-9]+)*$
 ```
 
 ## Comprobar antes de entregar (QA, fase 8)
@@ -139,7 +165,8 @@ validador de Frameback**; la regex de arriba es la referencia solo cuando no est
   mira aparte (`deliver.py` se niega a entregar uno fuera de su carpeta y dice cuál es). En un proyecto que sigue en el layout plano de 0.4.x
   (archivos sueltos en `entregas/`), el mismo comando con `find entregas -maxdepth 1 -type f ! -name '.*' …`.
   Exit `0` = todos válidos; `1` = alguno inválido (cada `fail` trae `code: reason`, p. ej. `bad_version: version 'v3'
-  needs two digits (e.g. v03)`); `2` = error de uso. Con `--json` imprime `[{name, ok, parsed?, code?, reason?}]`.
+  needs two digits (e.g. v03)`, o `ratio_with_artifact` si un asset lleva ratio); `2` = error de uso. Un `check-name`
+  anterior a BL-109 marca como inválido un video con ratio (`unknown_artifact` o parecido): ahí manda la regex de § Regex comprobable. Con `--json` imprime `[{name, ok, parsed?, code?, reason?}]`.
   Corregir cada nombre que falle (renombrar el archivo **y sus sidecars** con el mismo stem) y volver a correrlo hasta
   exit 0. Si el archivo ya se abrió en Frameback, renombrarlo deja huérfana su revisión: preguntar al creador antes.
 - **Sin Frameback** (o sin `check-name`): comprobar con la regex de § Regex comprobable (más la regla de

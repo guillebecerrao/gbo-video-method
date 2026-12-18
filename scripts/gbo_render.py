@@ -11,6 +11,8 @@ apply_loudnorm_two_pass (-14 LUFS / -1 dBTP).
 Usage (run with video-use's venv):
     python edit/gbo_render.py edit/edl.json --preview -o entregas/reel/ia_charla-agentes_reel_v01.mp4   # 540×960, fast
     python edit/gbo_render.py edit/edl.json -o entregas/reel/ia_charla-agentes_reel_v02.mp4             # 1080×1920 final
+    The output gets the ratio of its real size (BL-011; both sizes are 9:16): -o …_reel_v01.mp4 writes
+    …_reel_9x16_v01.mp4 (+ its sidecars); an -o that declares another ratio is refused.
     Pass -o with a name per references/nombres.md (one counter from preview to final) in entregas/<piece>/
     (what the creator reviews, one folder per piece: reel | yt | feed | reel-N-slug; created if missing; then
     edit/deliver.py archives the previous version). Without -o the default is
@@ -56,6 +58,27 @@ if Path(_ff).is_dir():
 # video-use checkout (its helpers/render.py is reused): VIDEO_USE_DIR, default ~/Developer/video-use.
 sys.path.insert(0, str(Path(os.environ.get("VIDEO_USE_DIR", Path.home() / "Developer/video-use")) / "helpers"))
 import render  # noqa: E402
+# deliver.py (stdlib, next to this script in scripts/ or in the project's edit/): names and aspect ratios (BL-011)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+def _load_deliver(*names):
+    """deliver.py next to this script; if that copy predates BL-011 (an old edit/ copy), the skill's own one."""
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for d in (here, Path.home() / ".claude/skills/gbo-video/scripts"):
+        f = d / "deliver.py"
+        if not f.is_file():
+            continue
+        spec = importlib.util.spec_from_file_location(f"gbo_deliver_{abs(hash(str(f)))}", f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if all(hasattr(mod, n) for n in names):
+            return [getattr(mod, n) for n in names]
+    sys.exit("deliver.py con soporte de ratio (BL-011) no encontrado: copia scripts/deliver.py junto a este script")
+
+
+(name_with_ratio,) = _load_deliver("name_with_ratio")
 
 FPS = "24"
 HFLIP = False  # set from edl["hflip"]: mirror-correct selfie footage
@@ -579,6 +602,7 @@ def main() -> None:
     work = edit_dir / f"work_{tag}"
     work.mkdir(exist_ok=True)
     out = (args.output or edit_dir / f"{tag}_vertical.mp4").resolve()
+    out = name_with_ratio(out, W, H, "gbo_render")   # BL-011: the name says the real output ratio (540x960 → 9x16)
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<piece>/ on the first delivery of a piece
     cover, cover_n = cover_settings(args.cover, args.no_cover, args.cover_frames, edl, out.parent, W, H)
     cover_off = cover_n / eval_fps(FPS)

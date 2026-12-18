@@ -1,6 +1,27 @@
 # Changelog
 
 ## Unreleased
+Aspect ratio in the video's name (BL-011; Frameback BL-109, PROTOCOL §9.3): `<topico>_<situacion>_<pieza>_<ratio>_vNN.<ext>`,
+ratio ∈ `9x16` | `4x5` | `16x9` | `1x1`. Only the video and its same-stem sidecars carry it; names without a ratio stay
+valid. Terms as in Frameback: `base` = `<topico>_<situacion>`, `seriesKey` = `<topico>_<situacion>_<pieza>` (no ratio).
+
+- `scripts/deliver.py`: parses the ratio; a name with ratio **and** artifact is refused (`ratio_with_artifact`), also
+  as a `--next` prefix. Counter and archive compare `seriesKey` + version, never the literal stem: `…_reel_v03` →
+  `…_reel_9x16_v04` is one series, and delivering v04 archives v03 with its sidecars and review. Two names for the
+  same video version (with and without the ratio) are refused. A ratio change against the previous version (declared,
+  else measured with ffprobe) only warns. `--next` for a video accepts `…_<pieza>_<ratio>` or proposes the latest
+  version's ratio. One base per piece: a file (or `--next` prefix) whose `base` differs from its piece's video gets a
+  warning (Frameback refuses it as cover/final, `foreign_base`). New helpers `ratio_of_size`, `probe_size`,
+  `name_with_ratio`, shared by the renders.
+- `scripts/gbo_render.py`, `scripts/reel_render.py`: the output takes the ratio of its real size (2 % tolerance;
+  540x960 is 9x16): `-o …_reel_v04.mp4` writes `…_reel_9x16_v04.mp4` and its sidecars; an `-o` that declares another
+  ratio is refused; a size outside the list keeps the name without a ratio and warns. With Remotion the rendered file
+  is measured (rendered in `work/`, then moved). They now import `deliver.py` from their own folder (copy it to
+  `edit/` with them). The cover is still chosen by the measured size (unchanged).
+- `scripts/script_sidecar.py`: `scriptId` drops the ratio, so it does not change within a series.
+- `references/nombres.md`, `SKILL.md`, `references/frameback.md`, `references/remotion.md`: pattern, regex,
+  examples (two ratios = two pieces: `reel` and `feed`), identity terms, one base per piece, `check-name`.
+
 Publishing assets in their own folders: `entregas/<piece>/publicacion/<artifact>/` (BL-009; Frameback PROTOCOL §9.2,
 §10.1 as agreed in its BL-104). File names do not change, only folders.
 

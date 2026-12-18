@@ -48,7 +48,7 @@ remotion.dev antes de usarlo comercialmente.
    - paneles divididos con tarjetas/chips sincronizados por palabra
    - tarjeta de título y lower third, con los tokens de `src/theme.ts`
    (el punch-in se hace en ffmpeg, antes de Remotion)
-4. Render: `npx remotion render GboReel entregas/reel/ia_charla-agentes_reel_v04.mp4 --props=edit/props.json` (entregable a `entregas/<pieza>/`; ver SKILL.md § Estructura de carpeta por video)
+4. Render: `npx remotion render GboReel entregas/reel/ia_charla-agentes_reel_9x16_v04.mp4 --props=edit/props.json` (entregable a `entregas/<pieza>/`; ver SKILL.md § Estructura de carpeta por video). Remotion no agrega el ratio: ponerlo a mano según el tamaño de la composición (`references/nombres.md`); `reel_render.py` lo hace solo
 
 ## Regla de carriles
 - Captions simples quemados → ffmpeg / `scripts/gbo_render.py` (más rápido).
