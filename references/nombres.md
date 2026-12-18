@@ -150,7 +150,7 @@ pieza (la parte de pieza de su nombre = el nombre de la carpeta) y, si es un ass
 validador de Frameback**; la regex de arriba es la referencia solo cuando no está.
 
 - **Con Frameback** (`command -v frameback`) **y** una versión que tenga el comando (`frameback help | grep -q
-  check-name`; el 0.1.x publicado no lo trae y responde `unknown command` con exit 1, que no hay que leer como
+  check-name`; viene desde 0.2.0, el 0.1.x no lo trae y responde `unknown command` con exit 1, que no hay que leer como
   «nombre inválido»):
 
   ```

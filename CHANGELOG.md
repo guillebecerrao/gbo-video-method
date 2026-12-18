@@ -1,5 +1,9 @@
 # Changelog
 
+## Sin publicar
+- `references/frameback.md`, `references/nombres.md`: Frameback 0.2.0 (publicado en npm) como versión recomendada;
+  reemplaza las notas sobre 0.1.x y clones de `main`.
+
 ## 0.8.1 — 2026-12-18
 Pedidos tomados solos mientras la sesión está abierta (BL-013, pedido de Guillermo 2026-12-18):
 
