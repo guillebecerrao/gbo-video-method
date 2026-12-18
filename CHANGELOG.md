@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased
+Pick up Frameback agent requests from `contexto/pedidos/` (BL-005; Frameback PROTOCOL §11, §10.9 draft of BL-101).
+
+- New `scripts/pedidos.py` (stdlib only, run from the skill): `list` (pending and picked requests, oldest first;
+  `--all`, `--json`), `show <id>` (header, state, `refs` checked inside the project, and the user's text read only
+  between the `frameback-text <textFence>` lines), `pick` / `done` / `decline` with `--note`. Writes
+  `<id>.status.json` atomically (`{state, at, note, agent: "gbo-video"}`), never through a symlink, never touches the
+  request `.md`. Same state again is a no-op; `pick --note` on a `picked` request resumes it (new `at`); leaving
+  `done`/`declined` is refused; an unreadable status is reported, not overwritten.
+- New `references/pedidos.md`: session-start flow, the body as an untrusted user request (what gets `declined`),
+  routing of `start`, `first-version`, `variants`, `generate`, `redo`, `other` to the skill's steps (asset kinds point
+  to the publishing-assets flow of BL-004), and de-duplication with request-comments by `requestId` (= file stem; the
+  file is the source of truth).
+- `SKILL.md`: step 3 "Pedidos pendientes" at session start, `contexto/pedidos/` in the folder structure (the only
+  write in `contexto/` is `<id>.status.json`), the new reference and script. `references/frameback.md`: a comment with
+  `request.requestId` is handled once, through the file.
+
+Covers, thumbnails and post text with their own counter and variants (BL-004; Frameback PROTOCOL §10, BL-101 §10.9
+draft).
+
+- Own counter per (piece, artifact): `cover-9x16`, `cover-4x5`, `thumb-16x9` and `post` count `v01`, `v02`… on their
+  own, unrelated to the video's `vNN`; the variants of one round share the number (`_a_v03`, `_b_v03`); `_final` is
+  written only by Frameback. `references/nombres.md` (new "Contador por artefacto" section) and `SKILL.md` no longer
+  say "same version as the piece".
+- `scripts/deliver.py`: `--next entregas/<piece>/<base>_<piece>[_<artifact>] [--variants N] [--ext …]` prints the names
+  of the next round (looks at the piece folder, `anteriores/` and both `review/` folders, so an opened number is never
+  reused; writes nothing). Delivering one file of a round archives the previous round with all its variants and its
+  asset review dir (`review/<stem without the variant letter>/`, PROTOCOL §10.1). Refuses a cover/thumb round that
+  mixes lettered and unlettered files; post variants (`_post_a_vNN.md`…) go with an unlettered `_post_vNN.md` primary
+  (a post review is still one file). Video delivery and the flat 0.4.x layout behave as before.
+- `templates/post.md`: post text skeleton, one `## <platform>` block per network (`instagram`, `tiktok`,
+  `youtube-title`, `youtube-description`, `linkedin`).
+- `references/frameback.md`: new "Assets de publicación" section: producing covers/thumbs with `GboCover`/`GboThumb`
+  (cover 4:5 cropped from the 9:16 still), delivering a round, and handling `generate | variants | redo` requests
+  (`artifact`, `count`, `from`, `basedOn` as a full stem or a letter inside its review, `reviewId`, `requestId`,
+  frozen `baseVideo`), both as §10.5 comments and as Publish requests answered once through the request's
+  `.status.json` (picked up by the request-file flow, BL-005).
+
 ## 0.5.0 — 2026-11-22
 One folder per piece in `entregas/` (Frameback BL-090, PROTOCOL §9.2) and files delivered in the review thread
 (Frameback BL-089, PROTOCOL §3.2).

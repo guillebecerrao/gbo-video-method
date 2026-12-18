@@ -33,8 +33,8 @@ del proyecto). Ej.: `entregas/yt/ia_charla_yt_v03.mp4`, `entregas/reel-1-hook/ia
 - **formato** ∈ `reel` | `yt` | `feed`. Una sola pieza de ese formato: `reel` a secas. Varias piezas del mismo
   formato: **todas**, también la primera, llevan `<formato>-<N>-<slug>`, con número **y** slug, numeradas desde 1
   (`reel-1-hook`, `reel-2-backstage`). `reel-2` sin slug y `reel-0-x` son inválidos.
-- **artefacto** (opcional; sin él, es el video): `cover-9x16` | `cover-4x5` | `thumb-16x9` | `post`. Su contador
-  propio se define aparte; mientras tanto siguen la regla de **Versionado de entregables** de `SKILL.md`.
+- **artefacto** (opcional; sin él, es el video): `cover-9x16` | `cover-4x5` | `thumb-16x9` | `post`. Cada uno lleva
+  su **propio contador** por pieza (§ Contador por artefacto).
 - **variante** (opcional): una letra `a`–`z`, justo antes de la versión. Las variantes de una ronda comparten `vNN`.
 - **versión**: `v` + dos dígitos (`v01`, `v02`…; `v100` en adelante permitido). **`_final` lo escribe Frameback** al
   aprobar (copia); gbo-video nunca crea un `_final`. El final **no lleva la letra de variante**: aprobar
@@ -61,6 +61,36 @@ Inválidos: `ia_charla-agentes_reel-2_v01.mp4` (sin slug), `ia_charla-agentes_re
 (fecha en el archivo), `ia_charla_youtube_v01.mp4` (formato fuera de la lista), `ia_charla-agentes_reel-0-hook_v01.mp4`
 (número 0), `ia_charla-agentes_reel_v01.MP4` (extensión en mayúsculas), `ia_charla-agentes_reel_cover-9x16_b_final.jpg`
 (final con letra de variante).
+
+## Contador por artefacto
+
+Norma: PROTOCOL §9.3, §10.1 y §10.9. Cada par (pieza, artefacto) cuenta por su lado:
+
+- **Video** (sin sufijo de artefacto): un solo contador de los previews al final (`SKILL.md` § Versionado de
+  entregables).
+- **`cover-9x16`, `cover-4x5`, `thumb-16x9`, `post`**: contador propio `v01`, `v02`… que **no sigue al video** ni a los
+  otros artefactos. El reel puede ir en `v05` con su cover en `v02` y el post en `v01`. Empieza en `v01` con la primera
+  ronda de ese artefacto en esa pieza.
+- **Una ronda = un número.** Cada entrega nueva del artefacto (`generate`, `variants`, `redo` desde cero o sobre una
+  versión) sube el número; las variantes de esa ronda lo comparten (`…_cover-9x16_a_v03.jpg`, `…_cover-9x16_b_v03.jpg`).
+  Las letras empiezan de nuevo en `a` en cada ronda. Un archivo solo sin letra cuenta como variante `a`; en covers y
+  thumbs una ronda **no mezcla** archivos con y sin letra (`deliver.py` se niega).
+- **Post con variantes**: `…_post_a_vNN.md`, `…_post_b_vNN.md`… **más** `…_post_vNN.md` como primario, copia de la
+  variante recomendada (la revisión de un post en Frameback sigue siendo de un solo archivo, PROTOCOL §10.9). La
+  ronda entera (primario y variantes) se archiva junta.
+- **`final`** lo pone solo Frameback al aprobar (copia en `final/<pieza>/`, sin letra); no consume número ni reinicia
+  el contador.
+- **Nunca reusar un número** que el creador ya vio (también si se borró el archivo): eso es una ronda nueva.
+- Siguiente número sin calcular a mano: `python3 edit/deliver.py --next entregas/<pieza>/<base>_<pieza>_<artefacto>
+  [--variants N] [--ext jpg]` imprime los nombres de la ronda siguiente (mira `entregas/<pieza>/`, su `anteriores/` y
+  las carpetas `review/`; no escribe nada). Sin `_<artefacto>`, el del video. En el post, con `--variants` imprime
+  también el primario.
+- Al entregar la ronda nueva, `python3 edit/deliver.py <uno de sus archivos>` archiva la anterior **con todas sus
+  variantes** y su revisión (`review/<stem sin letra>/`, una por artefacto + versión) en `entregas/<pieza>/anteriores/`.
+
+Ej. en `entregas/reel/`: `ia_charla_reel_v04.mp4`, `ia_charla_reel_cover-9x16_a_v02.jpg`,
+`ia_charla_reel_cover-9x16_b_v02.jpg`, `ia_charla_reel_post_v01.md`; en `anteriores/`,
+`ia_charla_reel_cover-9x16_{a,b}_v01.jpg` y `review/ia_charla_reel_cover-9x16_v01/`.
 
 ## Regex comprobable
 
