@@ -109,9 +109,9 @@ Si llega material ya grabado sin brief: crear la carpeta igual, pedir que deje l
 | 3. Ingesta | Inventario de tomas + checklist de ingesta (abajo); proxies si pesa mucho | `edit/inventario.md` | ⏸ Si hay HDR/log o espejo, antes/después al creador |
 | 4. Transcripción | Whisper large-v3-turbo local (mlx-whisper, idioma forzado, glosario como `--prompt`), timestamps por palabra; luego pasada de corrección con el glosario (corrige texto, nunca timestamps) | transcript + `edit/correcciones.md` | ⏸ El creador revisa correcciones |
 | 5. Estrategia de corte | Comparar guion vs. transcript (o guion reverso); elegir tomas; proponer corte con timestamps | `edit/estrategia.md` | ⏸ El creador aprueba |
-| 6. Corte y pulido | video-use + ffmpeg según `references/estilo.md` | preview `entregas/<pieza>/<topico>_<situacion>_<pieza>_vNN.mp4` | ⏸ El creador revisa preview |
+| 6. Corte y pulido | video-use + ffmpeg según `references/estilo.md` | preview `entregas/<pieza>/<topico>_<situacion>_<pieza>_<ratio>_vNN.mp4` | ⏸ El creador revisa preview |
 | 7. Motion (opcional) | Sincronizar marca (`references/marca.md`), luego Remotion: captions, títulos, lower thirds, paneles | composición | ⏸ |
-| 8. Render y QA | Checklist QA (abajo) + `references/plataformas.md`; si existe `edit/guion.json`, el render deja `<salida>.script.json` para Frameback; con `cover` en el EDL (o `--cover`), el video abre con la portada elegida y la lleva como cover art (`references/frameback.md` § Portada en el video) | `entregas/<pieza>/<topico>_<situacion>_<pieza>_vNN.mp4` (ver Versionado) | ⏸ |
+| 8. Render y QA | Checklist QA (abajo) + `references/plataformas.md`; si existe `edit/guion.json`, el render deja `<salida>.script.json` para Frameback; con `cover` en el EDL (o `--cover`), el video abre con la portada elegida y la lleva como cover art (`references/frameback.md` § Portada en el video) | `entregas/<pieza>/<topico>_<situacion>_<pieza>_<ratio>_vNN.mp4` (ver Versionado) | ⏸ |
 | 8.5 Publicación | Textos por plataforma desde `templates/publicacion.md`, basados en el corte final; thumbnail/portada según `references/remotion.md` | `publicacion.md` + thumbnail/portada en `entregas/<pieza>/` (generadores en `edit/`) | ⏸ El creador aprueba textos y thumbnail |
 | 9. Retro | Qué funcionó, qué corrigió el creador | entrada en `<perfil>/aprendizajes.md` | El creador aprueba cambios de reglas |
 
@@ -189,19 +189,23 @@ Lo que el agente no detecta aquí lo descubre el creador en la versión 3. Por c
 ## Versionado de entregables
 
 Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtube.v1.mp4` creyendo que era el más nuevo, cuando la corrección estaba en `final_youtube.mp4`).
-- **Nombres** según `references/nombres.md` (regex comprobable ahí): `<topico>_<situacion>_<formato>[_<artefacto>][_<variante>]_vNN.<ext>`,
+- **Nombres** según `references/nombres.md` (regex comprobable ahí): `<topico>_<situacion>_<formato>[_<ratio>|_<artefacto>][_<variante>]_vNN.<ext>`,
   sin fecha, `formato` ∈ `reel|yt|feed` (varias piezas del mismo formato: todas `reel-1-<slug>`, `reel-2-<slug>`…; una sola: `reel`), `vNN` de dos dígitos.
-  Ej.: `ia_charla-agentes_reel_v01.mp4`, `ia_charla-agentes_yt_v02.mp4`, `ia_ministra-ciencia-evento_reel-2-backstage_v01.mp4`. Extensión en minúsculas.
+  `ratio` ∈ `9x16|4x5|16x9|1x1`, solo en el video y sus sidecars (nunca en un asset); lo escribe el render según el
+  tamaño real de su salida y se niega si `-o` dice otro. Los nombres sin ratio siguen valiendo.
+  Ej.: `ia_charla-agentes_reel_9x16_v01.mp4`, `ia_charla-agentes_yt_16x9_v02.mp4`, `ia_ministra-ciencia-evento_reel-2-backstage_9x16_v01.mp4`. Extensión en minúsculas.
+  `_final` conserva el ratio (`…_reel_9x16_final.mp4`).
   `_final` lo crea Frameback al aprobar (copia, sin letra de variante); gbo-video nunca escribe un `_final`. Proyectos en curso conservan
   sus nombres (no migrar en caliente); los publicados no se migran.
-- Todo archivo que el creador revisa lleva versión explícita y creciente desde la primera entrega: `…_reel_v01.mp4`, `…_reel_v02.mp4`… Nunca un nombre sin número que se sobrescribe mientras el respaldo recibe el número.
+- Todo archivo que el creador revisa lleva versión explícita y creciente desde la primera entrega: `…_reel_9x16_v01.mp4`, `…_reel_9x16_v02.mp4`… Nunca un nombre sin número que se sobrescribe mientras el respaldo recibe el número.
 - Al entregar una versión nueva, mover la anterior (con sus sidecars y su `review/<stem>/`) a
   `entregas/<pieza>/anteriores/` (un asset, a `anteriores/publicacion/<artefacto>/`) con `edit/deliver.py`: en
   `entregas/<pieza>/` queda **un solo** video y en cada `publicacion/<artefacto>/` una sola ronda (con sus variantes).
   En proyectos sin `proyecto.json` (anteriores a la plantilla) sigue la regla de siempre: `edit/_reemplazados/`.
-- **El video lleva un solo contador por pieza, de los previews al final**: cada render que el creador ve sube el número, y el
-  final continúa la serie (preview `ia_charla-agentes_reel_v03.mp4` → final `ia_charla-agentes_reel_v04.mp4`, nunca
-  reiniciar en `v01` ni cambiar el nombre al pasar a final). Nunca re-renderizar sobre un
+- **El video lleva un solo contador por pieza, de los previews al final, con o sin ratio**: cada render que el creador ve sube el número, y el
+  final continúa la serie (preview `ia_charla-agentes_reel_9x16_v03.mp4` → final `ia_charla-agentes_reel_9x16_v04.mp4`, nunca
+  reiniciar en `v01` ni cambiar el nombre al pasar a final; una serie vieja sin ratio sigue: `…_reel_v03` → `…_reel_9x16_v04`).
+  Una pieza tiene un solo ratio: otro ratio del mismo material es otra pieza (`reel` y `feed`). Nunca re-renderizar sobre un
   número que el creador ya abrió (en Frameback o en el reproductor): eso es una versión nueva.
 - Sobrescribir el mismo archivo solo en trabajo intermedio que el creador no revisa (proxies, cachés, renders de verificación).
 - El mensaje de entrega dice ruta completa + versión + qué cambió respecto a la anterior.

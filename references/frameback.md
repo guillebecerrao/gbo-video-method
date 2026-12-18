@@ -24,8 +24,8 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   bajo `edit/` (y `edit/_reemplazados/` en vez de `anteriores/`); en proyectos 0.4.x con layout plano, `entregas/` y
   `entregas/anteriores/` sin carpeta de pieza. No migrar ninguno en caliente. Nunca escribir en `final/` ni en
   `.frameback/`: son de Frameback (al aprobar copia a `final/<pieza>/`).
-- **Arranque:** `frameback open entregas/<pieza>/<base>_vNN.mp4` (`<base>` = `<topico>_<situacion>_<pieza>`, ver `references/nombres.md`) en segundo plano (imprime la URL y la carpeta de revisión
-  `entregas/<pieza>/review/<base>_vNN/`), y `frameback watch entregas/<pieza>/<base>_vNN.mp4 --json --actor human,system` con la
+- **Arranque:** `frameback open entregas/<pieza>/<video>_vNN.mp4` (`<video>` = `<topico>_<situacion>_<pieza>[_<ratio>]`, ver `references/nombres.md`; el render pone el ratio de su tamaño, `…_reel_9x16_v04.mp4`) en segundo plano (imprime la URL y la carpeta de revisión
+  `entregas/<pieza>/review/<video>_vNN/`), y `frameback watch entregas/<pieza>/<video>_vNN.mp4 --json --actor human,system` con la
   herramienta **Monitor** (una notificación por comentario del creador, sin los ecos de lo que escribe el agente). `gbo_render.py` deja junto al render un `<salida>.timeline.json` que Frameback
   usa para mostrar cortes, cambios de speaker, B-roll, punch-ins y captions con tiempos exactos (`--no-timeline` lo
   desactiva). Si no hay sidecar, Frameback lee `edit/edl.json` (tiempos aproximados).
@@ -69,15 +69,18 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   preparado; nada se empieza de cero aquí. Esperar a los subagentes que sigan corriendo, `frameback review <dir>
   --state processing`; promover `edl.next.json` → `edl.json` (con los assets de `edit/staging/`) y renderizar **una
   sola vez** la versión siguiente según
-  **Versionado de entregables** (`-o entregas/<pieza>/<base>_v<NN+1>.mp4`; la anterior se archiva al final); marcar cada comentario
-  `--status applied --applied-in <base>_v<NN+1>` (o `declined` con razón); `frameback review <dir> --state delivered
-  --next-video entregas/<pieza>/<base>_v<NN+1>.mp4` y abrir la nueva versión (`frameback open …`): los comentarios se traspasan
+  **Versionado de entregables** (`-o entregas/<pieza>/<video>_v<NN+1>.mp4`, el nombre que da `deliver.py --next`; el
+  render escribe el ratio de su salida y dice el nombre final: usar ese de aquí en adelante; la anterior se archiva al
+  final); marcar cada comentario
+  `--status applied --applied-in <video>_v<NN+1>` (o `declined` con razón); `frameback review <dir> --state delivered
+  --next-video entregas/<pieza>/<video>_v<NN+1>.mp4` y abrir la nueva versión (`frameback open …`): los comentarios se traspasan
   solos para que el creador verifique. **Detener el watch anterior e iniciar uno nuevo sobre `_v<NN+1>`**: los
   comentarios que el creador reabra ahí vuelven a `pending` y son la siguiente ronda. **Recién después de abrir la
   nueva** (el traspaso de comentarios y el campo `previous` se resuelven buscando la revisión anterior junto a la
   nueva, en `entregas/<pieza>/review/`), archivar la anterior: `python3 edit/deliver.py
-  entregas/<pieza>/<base>_v<NN+1>.mp4` mueve `<base>_vNN.*` (video + sidecars) y `entregas/<pieza>/review/<base>_vNN/`
-  juntos a `entregas/<pieza>/anteriores/`. Así la revisión vieja sigue reproduciendo su video desde `anteriores/`, y
+  entregas/<pieza>/<video>_v<NN+1>.mp4` mueve la vNN (video + sidecars de su mismo stem) y su `entregas/<pieza>/review/<stem>/`
+  juntos a `entregas/<pieza>/anteriores/`. La serie es la pieza, con o sin ratio: `…_reel_v03` → `…_reel_9x16_v04` se
+  archiva igual (se compara serie + versión, nunca el stem literal). Así la revisión vieja sigue reproduciendo su video desde `anteriores/`, y
   Frameback re-resuelve el enlace `next` por nombre dentro de las carpetas de la pieza. `deliver.py` se niega si la
   nueva aún no tiene revisión o si el archivo no está en la carpeta de su pieza.
 - **Devolver archivos en el hilo** (PROTOCOL §3.2): variaciones, prototipos, una canción alternativa o un corte de
@@ -139,13 +142,13 @@ Sin él, Frameback arma un guion automático desde el timeline.
     y **los mismos entre versiones**: Frameback traslada los comentarios por id.
   - `original` (opcional): el guion previo a grabar, mismo formato, para comparar (sus tiempos se ignoran).
 - **Generación:** `gbo_render.py` y `reel_render.py` llaman a `scripts/script_sidecar.py` al terminar (`--no-script`
-  lo desactiva; a mano: `python3 edit/script_sidecar.py entregas/<pieza>/<base>_vNN.mp4`, que encuentra
+  lo desactiva; a mano: `python3 edit/script_sidecar.py entregas/<pieza>/<video>_vNN.mp4`, que encuentra
   `<proyecto>/edit/guion.json` desde `entregas/<pieza>/`, su `anteriores/` o el `entregas/` plano). Resuelve los rangos contra el
   `.timeline.json` del render (sin timeline, desde el EDL, aproximado), ordena las secciones como aparecen en el
-  video, pone `version` = el `NN` del nombre, `scriptId` = el nombre sin `_vNN`, `source: prewritten`, `producer`
+  video, pone `version` = el `NN` del nombre, `scriptId` = el nombre sin `_vNN` ni el ratio (la serie: no cambia si una versión agrega el ratio), `source: prewritten`, `producer`
   y `video.hash`/`duration` (Frameback marca el guion `ok` solo si el hash calza con el video abierto). Sin
   `edit/guion.json` no hace nada; si falla, avisa y el render sigue (mismo exit code). Validar a mano:
-  `frameback script --check entregas/<pieza>/<base>_vNN.script.json`.
+  `frameback script --check entregas/<pieza>/<video>_vNN.script.json`.
 - **Llevar las decisiones de la revisión a vN+1** (en `edit/guion.json`, antes de renderizar la versión siguiente;
   `since` = número de la versión nueva, `origin.review` = stem de la revisión de vN, `origin.comment` = id `c-NNNN`):
   - *Comentario aceptado que fija un criterio* → decisión nueva `status: active`, `origin {review, comment}`, `since`.
@@ -164,7 +167,9 @@ ve en el Finder y en las apps). Lo hacen `gbo_render.py` y `reel_render.py` en e
 dentro del filtro de la pasada final; en Remotion, con una `Sequence` inicial (`withCover`,
 `references/remotion.md` § Portada en el video). No hay una segunda codificación.
 
-- **Qué cover:** lo decide la relación de aspecto del video (PROTOCOL §10.10, tolerancia 2 %): 9:16 → `cover-9x16`,
+- **Qué cover:** lo decide la relación de aspecto **medida** del video (PROTOCOL §10.10, tolerancia 2 %; no el ratio
+  del nombre: si el nombre dijera otro, manda la medida y se avisa, y los renders se niegan a escribir un nombre con
+  otro ratio que su salida, `references/nombres.md`): 9:16 → `cover-9x16`,
   16:9 → `thumb-16x9`, 4:5 → `cover-4x5` (un feed 4:5 abre con su cover 4:5), siempre escalado al tamaño del video.
   Otra relación (1:1, por ejemplo) no lleva portada y el render se niega si se pide una. Se indica con el **stem completo** del asset en el EDL
   (`"cover": "ia_charla_reel_cover-9x16_b_v02"`, o `null` = sin portada) o con `--cover <stem|ruta>`. El stem es un
@@ -187,7 +192,7 @@ dentro del filtro de la pasada final; en Remotion, con una `Sequence` inicial (`
   `request: {kind: "cover", basedOn: "<stem>" | null}`. Es un **cambio de la ronda**, como cualquier otro comentario
   (flujo de arriba): `in_progress` con el plan; en `edl.next.json`, `"cover": "<stem>"` (o `null` = sin portada);
   `prepared`. Al **Procesar** sale la versión siguiente del video con esa portada, y el comentario queda
-  `applied --applied-in <base>_v<NN+1>`. `basedOn` se valida como arriba: un stem de la pieza, del artefacto que le
+  `applied --applied-in <video>_v<NN+1>`. `basedOn` se valida como arriba: un stem de la pieza, del artefacto que le
   toca a la relación de aspecto del video (`request.artifact`). Si no existe o es de otro artefacto, el comentario va a `declined`
   con la razón.
 - **Nunca se regenera solo:** elegir o aprobar un cover en su revisión (`choice.set`, *Approve as final*) no
