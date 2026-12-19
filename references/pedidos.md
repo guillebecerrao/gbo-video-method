@@ -31,6 +31,7 @@ Sin Frameback la carpeta son archivos planos y esto no cambia nada.
    (`references/frameback.md` § Arranque) antes de cerrar el pedido, y avisarlo en la nota de `done` («revisión abierta,
    escuchando comentarios»). Sin el watch, los comentarios que el creador deje desde el teléfono no llegan a la sesión.
    Al arrancar el watch, atender primero los comentarios que ya estén pendientes (`frameback list <reviewDir> --json`).
+   Con varias piezas, `watch_reviews.py` escucha todas a la vez (`references/orquestacion.md`).
    Si la sesión se cierra, el watch muere: la próxima sesión lo retoma con el mismo paso.
 7. **Vigilar los pedidos nuevos mientras la sesión esté abierta** (decisión de Guillermo, 2026-12-18: un pedido desde
    Publish se toma solo, sin tener que ir al Mac a decir «revisa los pedidos»). Al abrir la sesión en un proyecto, después

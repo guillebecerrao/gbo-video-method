@@ -395,12 +395,15 @@ def project_edit_dir(vdir: Path) -> Path:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Escribe <stem>.script.json (Frameback §8) desde edit/guion.json.")
     ap.add_argument("video", type=Path, help="render entregado (entregas/<pieza>/<topico>_<situacion>_<pieza>_vNN.mp4)")
-    ap.add_argument("--guion", type=Path, help="guion estructurado (default: <proyecto>/edit/guion.json si el video está bajo entregas/ (entregas/<pieza>/, su anteriores/ o el layout plano), si no <carpeta del video>/guion.json)")
+    ap.add_argument("--guion", type=Path, help="guion estructurado (default: <proyecto>/edit/<pieza>/guion.json o edit/guion.json si el video está bajo entregas/ (entregas/<pieza>/, su anteriores/ o el layout plano), si no <carpeta del video>/guion.json)")
     ap.add_argument("--timeline", type=Path, help="default: <video>.timeline.json")
     ap.add_argument("--edl", type=Path, help="edl.json para ubicar beats si no hay timeline")
     ap.add_argument("--version", type=int, help="forzar version (default: el _vNN del nombre)")
     a = ap.parse_args()
     edit_dir = project_edit_dir(a.video.resolve().parent)
+    # a piece with its own working folder: edit/<pieza>/guion.json (entregas/<pieza>/<video>)
+    if (edit_dir / a.video.resolve().parent.name / "guion.json").is_file():
+        edit_dir = edit_dir / a.video.resolve().parent.name
     out = write_script_sidecar(a.video, edit_dir, a.timeline, a.edl, a.guion, a.version)
     if out is None:
         print("sin guion.json: no se escribió sidecar de guion")

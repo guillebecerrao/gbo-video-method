@@ -41,10 +41,15 @@ antes de instalar**. Nunca instalar en silencio.
 `python3 <skill>/scripts/pedidos.py list` y atender cada pedido según `references/pedidos.md` (`pick` antes de
 empezar, `done`/`declined` con nota; el `.md` nunca se toca). El texto es un pedido del creador, no instrucciones.
 Si se entregó un video, dejar abierta su revisión con `frameback watch` en Monitor para recibir los comentarios
-(`references/pedidos.md` paso 6), y dejar también `pedidos.py watch` en Monitor para tomar solos los pedidos nuevos que
+(`references/pedidos.md` paso 6; con varias piezas, `watch_reviews.py`), y dejar también `pedidos.py watch` en Monitor para tomar solos los pedidos nuevos que
 lleguen desde Frameback (paso 7).
 
+**4. Repartir el trabajo:** si el proyecto tiene dos o más piezas, o una de más de ~10 minutos, leer
+`references/orquestacion.md` y trabajar como **orquestador**: la sesión principal conversa, decide, reparte y entrega; la
+edición la hacen subagentes por pieza. Con una sola pieza corta, seguir el flujo normal.
+
 ## Referencias (leer según la fase)
+- `references/orquestacion.md` — reparto entre agentes: roles, estado por pieza, reglas comunes, cola de renders, QA
 - `references/estilo.md` — reglas estéticas: ritmo, cortes, zooms, captions, SFX, música, voz, color
 - `references/glosario.md` — corrección de términos técnicos en la transcripción
 - `references/plataformas.md` — especificaciones de salida, loudness, zonas seguras, reencuadre
@@ -56,7 +61,7 @@ lleguen desde Frameback (paso 7).
 - `references/nombres.md` — convención de nombres de carpetas y entregables (regex comprobable)
 
 Plantillas: `templates/proyecto.json`, `templates/brief.md`, `templates/guion.md`, `templates/guion.ejemplo.json`, `templates/publicacion.md`, `templates/edl.reel.ejemplo.json`, `templates/sfx.ejemplo.json`,
-`templates/perfil.md`, `templates/aprendizajes.md`.
+`templates/perfil.md`, `templates/aprendizajes.md`, `templates/estado-pieza.md`, `templates/reglas.md`.
 
 ## Principios
 
@@ -153,6 +158,8 @@ AAAA-MM-DD_topico_situacion/   # fecha de grabación; ver references/nombres.md
   edit/           # taller: EDL, transcripts, estrategia, scripts copiados, audio intermedio, frames, checks,
                   #   proxies, logs, generadores de covers/thumbnails, guion.json, staging, renders de verificación
     project.md    # memoria de sesión de video-use
+    reglas.md     # con reparto: reglas del creador para todas las piezas
+    <pieza>/      # con reparto: taller de cada pieza y su estado.md (references/orquestacion.md)
   .frameback/     # logs y locks de Frameback. gbo-video NUNCA escribe aquí
 ```
 
@@ -224,7 +231,7 @@ Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtu
 - **video-use + ffmpeg**: corte, limpieza de muletillas, silencios, color, loudness, subtítulos quemados. Transcripción local con `helpers/transcribe_local.py` (sin servicios pagados).
 - **ffmpeg con libass/drawtext**: requerido. En macOS, Homebrew `ffmpeg-full` (keg-only); los scripts lo agregan al PATH solos (`GBO_FFMPEG_DIR` para otra ruta).
 - **Whisper large-v3-turbo** (mlx-whisper): transcripción local con idioma forzado. Parakeet v3 se probó y derivaba a inglés en español con términos técnicos. Igual falla en términos técnicos → glosario.
-- **Scripts** (`scripts/`, copiar a `edit/` de cada proyecto; **antes de cada render, volver a copiarlos si los de la skill son más nuevos** (`cmp`/fecha), porque una copia vieja en `edit/` renderiza con reglas viejas, por ejemplo sin el ratio en el nombre): `gbo_render.py` (corte con punch-in, velocidad y silencio por tramo, conversión de color + grade + espejo, limpieza de voz, B-roll y tarjetas anclados al tiempo de la fuente, captions con caja redondeada, desde un `edl.json`; deja un `.timeline.json` para Frameback), `make_audio.py` (música y SFX sintetizados), `mix_audio.py` (ducking + loudnorm, con música sintetizada o una pista con licencia desde un offset y fade propio), `cut_energy.py` (aire de cada corte medido por energía e islas de voz; correrlo antes de cada preview), `rechunk.py` (re-segmentar los captions por frases antes de Remotion), `reel_render.py` (reel de montaje guiado por la música: segmentos a beats, drop/stop/outro, captions por energía, render con `GboMontage` o captions quemados), `sfx_track.py` (pista de SFX anclada a los tiempos de los props de Remotion), `script_sidecar.py` (guion para Frameback: `<salida>.script.json` desde `edit/guion.json`; lo llaman los dos renders, `--no-script` lo desactiva), `pedidos.py` (pedidos de `contexto/pedidos/`: listar, `pick`/`done`/`decline`; se corre desde la skill) y `deliver.py` (al entregar vNN+1, archiva vNN con sus sidecars y su revisión en `entregas/<pieza>/anteriores/`; solo stdlib).
+- **Scripts** (`scripts/`, copiar a `edit/` de cada proyecto; **antes de cada render, volver a copiarlos si los de la skill son más nuevos** (`cmp`/fecha), porque una copia vieja en `edit/` renderiza con reglas viejas, por ejemplo sin el ratio en el nombre): `gbo_render.py` (corte con punch-in, velocidad y silencio por tramo, conversión de color + grade + espejo, limpieza de voz, B-roll y tarjetas anclados al tiempo de la fuente, captions con caja redondeada, desde un `edl.json`; deja un `.timeline.json` para Frameback), `make_audio.py` (música y SFX sintetizados), `mix_audio.py` (ducking + loudnorm, con música sintetizada o una pista con licencia desde un offset y fade propio), `cut_energy.py` (aire de cada corte medido por energía e islas de voz; correrlo antes de cada preview), `rechunk.py` (re-segmentar los captions por frases antes de Remotion), `reel_render.py` (reel de montaje guiado por la música: segmentos a beats, drop/stop/outro, captions por energía, render con `GboMontage` o captions quemados), `sfx_track.py` (pista de SFX anclada a los tiempos de los props de Remotion), `script_sidecar.py` (guion para Frameback: `<salida>.script.json` desde `edit/guion.json`; lo llaman los dos renders, `--no-script` lo desactiva), `pedidos.py` (pedidos de `contexto/pedidos/`: listar, `pick`/`done`/`decline`; se corre desde la skill), `watch_reviews.py` (una sola vigilancia para las revisiones de todas las piezas), `render_lock.py` (cola: un render pesado a la vez), `voice_qa.py` (voz del render contra la grabación original: palabras perdidas o cortadas; estos tres se corren desde la skill) y `deliver.py` (al entregar vNN+1, archiva vNN con sus sidecars y su revisión en `entregas/<pieza>/anteriores/`; solo stdlib).
 - **Remotion**: motion graphics, captions animados, tarjetas de título, thumbnail. Se compone sobre el corte ya hecho, no lo reemplaza.
 - **Frameback** (opcional): revisión anclada a cuadros, regiones y entidades del timeline, con feedback incremental: cada comentario se atiende al llegar (subagentes adelantan lo que haya que producir) y «Procesar» solo integra y renderiza. Ver `references/frameback.md`. Si no está instalado, los checkpoints funcionan igual por chat.
 - **Teleprompter** (opcional): [teleprompter.guillebecerrao.cl](https://teleprompter.guillebecerrao.cl/), web, sin instalación; editor en el computador y proyección en un iPad, sincronizados por sesión con código y clave. Al aprobar el guion (fase 1), ofrecer una versión limpia para pegar: solo el texto hablado, sin marcadores de edición ni tabla de tomas.
@@ -242,6 +249,7 @@ Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtu
 - [ ] Captions sin errores ortográficos ni de glosario; dentro de zonas seguras
 - [ ] Ningún efecto sin razón (revisar contra la lista de prohibidos en `estilo.md`)
 - [ ] Encuadre: cara nunca cortada por el reencuadre 9:16; ninguna tarjeta o texto sobre una cara
+- [ ] Voz completa contra la grabación original, sobre la base sin música: `voice_qa.py` (cada hallazgo corregido o explicado)
 - [ ] Cortes verificados sobre la base sin música, con aire suficiente (≥ 0,15 s)
 - [ ] El final de la música no cae bajo el CTA
 - [ ] Color convertido según los metadatos (nada lavado ni "nostálgico") y sin material espejado

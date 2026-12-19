@@ -93,7 +93,7 @@ if Path(_ff).is_dir():
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from gbo_render import (chunk, norm, ass_time, add_cover_args, cover_settings, cover_input, cover_filter,  # noqa: E402
-                        cover_delay_samples, cover_art_args, shift_timeline)
+                        cover_delay_samples, cover_art_args, shift_timeline, piece_folder)
 from gbo_render import cover_artifact_for_size  # noqa: E402
 from gbo_render import _load_deliver  # noqa: E402
 name_with_ratio, probe_size = _load_deliver("name_with_ratio", "probe_size")  # BL-011: the name says the real output ratio
@@ -208,7 +208,7 @@ def main():
     if a.captions == "ass":   # ffmpeg renders W×H; with Remotion the composition decides: checked after the render
         out = name_with_ratio(out, W, H, "reel_render")
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<pieza>/ en la primera entrega de la pieza
-    cover, cover_n = cover_settings(a.cover, a.no_cover, a.cover_frames, edl, out.parent, W, H)
+    cover, cover_n = cover_settings(a.cover, a.no_cover, a.cover_frames, edl, piece_folder(out), W, H)
     cover_off = cover_n / FPS
     cover_art = bool(cover) and not a.no_cover_art
     mus = edl["music"]

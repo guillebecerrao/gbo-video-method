@@ -11,6 +11,7 @@ SFX placement follows estilo.md: only on graphic appearances/reveal, same family
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import wave
@@ -141,7 +142,13 @@ def riser(dur=1.2):
 
 
 def main():
-    props = json.loads((Path(__file__).parent / "remotion_props.json").read_text())
+    global OUT
+    ap = argparse.ArgumentParser(description="Synthesize music_ambient.wav and sfx_track.wav from remotion_props.json.")
+    ap.add_argument("--dir", type=Path, default=Path(__file__).resolve().parent,
+                    help="folder with remotion_props.json; writes to its audio/ (one per piece: edit/<pieza>)")
+    base = ap.parse_args().dir
+    OUT = base / "audio"
+    props = json.loads((base / "remotion_props.json").read_text())
     total = float(props["durationSec"])
     OUT.mkdir(exist_ok=True)
 

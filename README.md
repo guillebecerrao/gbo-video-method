@@ -164,7 +164,7 @@ The skill itself is written in Spanish; Claude reads it fine and works with cont
 
 ```
 SKILL.md              el flujo (punto de entrada) · the workflow (entry point)
-references/           estilo, glosario, plataformas, marca, Remotion, plan de producción, Frameback
+references/           estilo, glosario, plataformas, marca, Remotion, plan de producción, Frameback, orquestación
 templates/            brief, guion, publicación, perfil local, aprendizajes
 scripts/              render con punch-ins y subtítulos, audio sintetizado, ducking y loudness
 vendor/               adaptador de transcripción local para video-use
