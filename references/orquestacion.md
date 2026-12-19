@@ -64,7 +64,8 @@ El orquestador lee el comentario y, si hace falta, su snapshot; nada más. Luego
 | **Ajuste de una pieza** | `in_progress` y al agente de esa pieza. Si ya está trabajando en esta ronda, se le manda a él; si no, uno nuevo |
 | **Tramo para un reel** | Buscador de reels. Reel nuevo: agregarlo a `pieces`, crear su `estado.md`, lanzar su agente. Si el creador pide sumarlo a un reel existente, o ya existe uno con ese tramo: al agente de ese reel, y decírselo |
 | **Regla para todas** («en todos los reels», o la misma corrección por segunda vez en otra pieza) | Base común: la escribe en `reglas.md` y ajusta lo compartido. Las piezas abiertas la reciben para su próxima versión |
-| **Pedido** (portada, texto, variantes) | Al agente de la pieza, por el archivo (`references/pedidos.md`) |
+| **Pedido** (portada, texto, variantes) | `pedidos.py pick` y al agente de la pieza, por el archivo (`references/pedidos.md`). El orquestador lo cierra con `done` al entregar, o con `decline` |
+| **`edited`** en `review.state` o `review.opened` (el creador editó los textos) | Detener lo preparado sobre la versión anterior; lo que siga parte de la suya (`references/frameback.md`) |
 | **`review.final_reopened`** | La pieza vuelve a estar en revisión: anotarlo en su `estado.md`. Se entrega con su «Procesar» |
 | **`review.final_kept`** | Detener el agente y el render de esa ronda, descartar su staging y anotar en `estado.md` que la final sigue vigente y que sus comentarios abiertos no se aplican. Nada que entregar (`references/frameback.md`) |
 | **Ambiguo o decisión de gusto** | Preguntar al creador en el hilo (`--ask`) |

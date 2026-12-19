@@ -263,6 +263,21 @@ ronda siguiente ya va en `publicacion/<artefacto>/`.
 5. Avisar en el hilo con `reply --attach` (§ Devolver archivos en el hilo) o `reply --general`: qué ronda, qué
    variantes, qué emoción o enfoque busca cada una.
 
+**Textos editados por el creador** (PROTOCOL §10.12, posterior a 0.2.0): el creador puede corregir el post en Frameback,
+que guarda su texto como la versión siguiente, `…_post_v<NN+1>.md`, con la marca `.owner-edit.json` en la carpeta de
+esa revisión. Con 0.2.0 o anterior nada de esto ocurre, y las reglas de abajo valen igual.
+- **Avisos:** `review.state` `delivered` con `nextVideo` y `edited` en la revisión anterior, y `review.opened` con
+  `edited` en la nueva. Detener lo que se estuviera preparando sobre la versión anterior, aunque ya hubiera pulsado
+  «Procesar» ahí: esa ronda terminó. Seguir en la revisión nueva (`watch_reviews.py` la toma sola).
+- **Partir siempre de la versión más nueva que haya en la carpeta**, leída justo antes de escribir: conservar las palabras del
+  creador y cambiar solo lo que piden los comentarios o el pedido. Solo `from: "scratch"` pide un texto nuevo.
+- **Nunca escribir encima:** redactar en `edit/staging/<ronda>/`, pedir el número con `deliver.py --next` al momento de
+  entregar y crear cada archivo con `ln <staging>.md <destino>.md`, que falla si ya existe (nunca `cp`, `mv` ni `-f`);
+  después borrar el de staging, porque los dos nombres son el mismo archivo y editar uno cambia el otro. Con variantes, primero el primario sin letra. Si falla, leer la versión que apareció, rehacer el texto sobre ella y
+  pedir otro número.
+- La versión del creador se archiva con `deliver.py` como cualquier otra, con su revisión y su marca. No escribir ni
+  borrar `.owner-edit.json`. Editar no es aprobar: `final/` no cambia.
+
 **Pedidos — los tres kinds** (§10.9; el mismo objeto llega en `Comment.request` y en el pedido por archivo):
 
 | `kind` | Qué entregar | Versión |
