@@ -1,6 +1,19 @@
 # Changelog
 
-## Sin publicar
+## 0.9.0 — 2026-12-19
+La sesión principal reparte la edición entre agentes (BL-014, pedido de Guillermo; diseño contrastado con una sesión real
+de un video de 100 minutos y 11 reels):
+
+- `references/orquestacion.md`: orquestador, base común, un agente por pieza y por ronda, buscador de reels y QA aparte;
+  qué hacer con cada comentario, reglas para todas las piezas, y cómo adoptarlo en un proyecto ya empezado. Se usa con
+  dos o más piezas o una de más de ~10 minutos.
+- `templates/estado-pieza.md` y `templates/reglas.md`: lo que permite retomar con un agente o una sesión nueva.
+- `scripts/watch_reviews.py`: una sola vigilancia para todas las revisiones de Frameback; no pierde «Procesar» al rearmarse.
+- `scripts/render_lock.py`: un render pesado a la vez en el computador.
+- `scripts/voice_qa.py`: compara la voz del render con la grabación original. En la v02 real que motivó el cambio
+  encuentra los 8 puntos donde el creador había reportado su voz cortada.
+- `make_audio.py --dir` y `mix_audio.py --audio-dir`: audio por pieza. `script_sidecar.py` busca primero
+  `edit/<pieza>/guion.json`.
 - `references/frameback.md`, `references/nombres.md`: Frameback 0.2.0 (publicado en npm) como versión recomendada;
   reemplaza las notas sobre 0.1.x y clones de `main`.
 

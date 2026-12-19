@@ -28,6 +28,8 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   herramienta **Monitor** (una notificación por comentario del creador, sin los ecos de lo que escribe el agente). `gbo_render.py` deja junto al render un `<salida>.timeline.json` que Frameback
   usa para mostrar cortes, cambios de speaker, B-roll, punch-ins y captions con tiempos exactos (`--no-timeline` lo
   desactiva). Si no hay sidecar, Frameback lee `edit/edl.json` (tiempos aproximados).
+- **Varias piezas:** en vez de un `watch` por video, una sola vigilancia con `scripts/watch_reviews.py`, y las rutas de
+  staging por pieza (`edit/<pieza>/edl.next.json`): ver `references/orquestacion.md`.
 - **Mientras el creador revisa: adelantar todo lo posible, apenas llega cada comentario.** Nunca esperar a
   `review.submitted` para empezar (y no usar `watch --exit-on review.submitted` como alternativa: eso rompe el flujo).
   El orquestador de la edición **no hace el trabajo pesado**: atiende el aviso, mira el snapshot

@@ -218,6 +218,17 @@ def resolve_cover(spec: str | None, piece_dir: Path, W: int, H: int, allow_path:
     return p
 
 
+def piece_folder(out: Path) -> Path:
+    """Folder where the covers of this piece live: the output's own, or entregas/<piece>/ when the render waits for QA in
+    <project>/edit/<piece>/staging/ (references/orquestacion.md)."""
+    d = out.resolve().parent
+    if d.name == "staging" and d.parent.parent.name == "edit":
+        delivered = d.parent.parent.parent / "entregas" / d.parent.name
+        if delivered.is_dir():
+            return delivered
+    return out.parent
+
+
 def cover_settings(cli_cover: str | None, no_cover: bool, cli_frames: int | None, edl: dict,
                    piece_dir: Path, W: int, H: int) -> tuple[Path | None, int]:
     """(cover file or None, coverFrames). CLI over EDL (`cover`: stem | null, `cover_frames`: n, default 1)."""
@@ -604,7 +615,7 @@ def main() -> None:
     out = (args.output or edit_dir / f"{tag}_vertical.mp4").resolve()
     out = name_with_ratio(out, W, H, "gbo_render")   # BL-011: the name says the real output ratio (540x960 → 9x16)
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<piece>/ on the first delivery of a piece
-    cover, cover_n = cover_settings(args.cover, args.no_cover, args.cover_frames, edl, out.parent, W, H)
+    cover, cover_n = cover_settings(args.cover, args.no_cover, args.cover_frames, edl, piece_folder(out), W, H)
     cover_off = cover_n / eval_fps(FPS)
 
     seg_paths, seg_durs = [], []

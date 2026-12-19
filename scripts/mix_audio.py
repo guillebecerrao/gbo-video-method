@@ -2,6 +2,7 @@
 
     python edit/mix_audio.py <video_in> <video_out> [--music-db -11] [--sfx-db -12]
         [--music <track.wav>] [--music-offset 28.3] [--fade 1.2] [--no-sfx]
+        [--audio-dir edit/<pieza>/audio]
 
 Music defaults to the synthesized edit/audio/music_ambient.wav (make_audio.py). With --music, a licensed track
 is used instead: it starts at --music-offset (pick the section that matches the hook) and gets its own fade-out
@@ -38,12 +39,14 @@ def main() -> None:
     ap.add_argument("--music-offset", type=float, default=0.0, help="seconds into the track where the video starts")
     ap.add_argument("--fade", type=float, default=1.2, help="own fade-out, ending with the video (s)")
     ap.add_argument("--no-sfx", action="store_true", help="mix without edit/audio/sfx_track.wav")
+    ap.add_argument("--audio-dir", type=Path, default=HERE / "audio",
+                    help="folder with music_ambient.wav and sfx_track.wav (one per piece: edit/<pieza>/audio)")
     a = ap.parse_args()
 
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                 str(a.video_in)], capture_output=True, text=True).stdout)
-    music = a.music or HERE / "audio/music_ambient.wav"
-    sfx = HERE / "audio/sfx_track.wav"
+    music = a.music or a.audio_dir / "music_ambient.wav"
+    sfx = a.audio_dir / "sfx_track.wav"
     use_sfx = not a.no_sfx and sfx.exists()
     music_in = ["-ss", f"{a.music_offset:.3f}", "-i", str(music)] if a.music else ["-i", str(music)]
     mus_fx = f"afade=t=out:st={max(0.0, dur - a.fade):.3f}:d={a.fade},apad," if a.music else ""
