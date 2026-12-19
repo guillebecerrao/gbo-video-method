@@ -1,5 +1,9 @@
 # Changelog
 
+## Sin publicar
+- `references/frameback.md`, `references/orquestacion.md`: qué hacer con `review.final_reopened` y `review.final_kept`
+  (Frameback posterior a 0.2.0, PROTOCOL §9.9.1; opcionales) y opciones de audio comparables en un mismo mensaje (BL-015).
+
 ## 0.9.0 — 2026-12-19
 La sesión principal reparte la edición entre agentes (BL-014, pedido de Guillermo; diseño contrastado con una sesión real
 de un video de 100 minutos y 11 reels):
