@@ -110,12 +110,25 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
     y symlinks que salgan del proyecto. El mismo archivo dos veces en un mensaje se guarda una vez.
   - Se ven en línea solo video, audio, `jpg|jpeg|png|webp|gif` y texto ≤ 1 MB; lo demás (PDF, SVG, HTML…) se baja como
     archivo. Un revisor con link `--share` ve los adjuntos de las revisiones de su alcance.
+  - **Opciones de audio** (dos canciones, dos mezclas): todas en **un solo mensaje** con `--ask`, sobre el **mismo
+    tramo** del video y con la **misma duración**. Las versiones posteriores a 0.2.0 saltan de una a otra en el mismo
+    segundo para comparar; si los tramos no calzan, la comparación engaña.
   - El archivo se valida otra vez cada vez que se sirve: no moverlo ni borrarlo mientras la conversación siga viva
     (si es staging, dejarlo en `edit/staging/<id>/` hasta integrar la versión siguiente).
   - **Respuesta sobre un archivo:** llega como `thread.message` con `data.about: {path, label}` (en `watch --json`) o
     en `show --json` (último mensaje humano con `about`). Usar ese `path` para promover el elegido a
     `edl.next.json` y marcar `--status prepared --plan "…"`.
   - MCP: `frameback_reply` con `attachments: [{path, label?, kind?}]` y `general: true` en lugar de `id`.
+- **Final reabierta para mejorarla** (PROTOCOL §9.9.1). Dos eventos de `watch --json`, **posteriores a 0.2.0**: son un
+  aviso temprano, nunca una condición. Una versión anterior no los transmite, y ahí el flujo es el de siempre: se
+  atienden los comentarios y se entrega con «Procesar».
+  - `review.final_reopened` `{file, from, approvedAt, round}`: el creador reabrió una final. La pieza vuelve a estar en
+    revisión: adelantar cada comentario como siempre y, al llegar su `review.submitted`, entregar la `_v<NN+1>`. La
+    final anterior sigue vigente hasta que apruebe otra; no tocar `final/`.
+  - `review.final_kept` `{file, from, approvedAt, openComments}`: se quedó con la final que tenía. No renderizar ni
+    entregar, aunque ya hubiera pulsado «Procesar»: cancelar los subagentes y el render propios de esa ronda y
+    descartar su staging (`edl.next.json` vuelve a ser copia de `edl.json`). Sus comentarios abiertos se conservan y
+    pueden seguir saliendo en `list --needs-work`, pero **no son trabajo** salvo que la reabra: no aplicarlos ni cerrarlos.
 - **Retro (fase 9):** los comentarios de Frameback son la mejor fuente de aprendizajes: `frameback export <dir>`
   genera un resumen en Markdown para proponer reglas en `<perfil>/aprendizajes.md`.
 - **Estados de la revisión:** `delivered` y `closed` se aplican solo a la revisión de la versión **reemplazada**
