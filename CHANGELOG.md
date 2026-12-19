@@ -3,6 +3,9 @@
 ## Sin publicar
 - `references/frameback.md`, `references/orquestacion.md`: qué hacer con `review.final_reopened` y `review.final_kept`
   (Frameback posterior a 0.2.0, PROTOCOL §9.9.1; opcionales) y opciones de audio comparables en un mismo mensaje (BL-015).
+- `references/frameback.md`, `references/pedidos.md`, `references/orquestacion.md`: textos editados por el creador
+  (Frameback posterior a 0.2.0, PROTOCOL §10.12), creación de textos sin escribir encima, y todo pedido pasa por
+  `picked` y se cierra con `done` o `declined` (BL-016).
 
 ## 0.9.0 — 2026-12-19
 La sesión principal reparte la edición entre agentes (BL-014, pedido de Guillermo; diseño contrastado con una sesión real

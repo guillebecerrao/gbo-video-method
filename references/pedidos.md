@@ -18,7 +18,8 @@ Sin Frameback la carpeta son archivos planos y esto no cambia nada.
    con `pick <id> --note "Retomo: …"` (reescribe `picked` con `at` nuevo); sin `--note` no escribe nada.
 4. **Cerrar:** `pedidos.py done <id> --note "<qué y dónde: entregas/reel/…_v01.mp4>"` o
    `pedidos.py decline <id> --note "<por qué>"`. La nota la ve el creador en Frameback (≤ 2000 caracteres): ruta
-   relativa al proyecto, nunca absoluta. Volver al mismo estado no escribe nada; salir de `done`/`declined` se niega.
+   relativa al proyecto, nunca absoluta. **Todo pedido pasa por `pick` y termina en `done` o `decline`**, también los de
+   portada y textos: Frameback muestra ese estado en su lista, y un pedido sin cerrar se ve como si siguiera en curso. Volver al mismo estado no escribe nada; salir de `done`/`declined` se niega.
 5. **Un pedido desde el teléfono autoriza llegar al entregable sin detenerse** (decisión de Guillermo, 2026-12-17): los
    checkpoints ⏸ de estrategia y de plan de corte (fases 4 y 5) se resuelven con buen criterio y se dejan escritos en
    la nota y en la revisión, porque el creador revisa la `v01` en Frameback. Solo se detiene si falta algo que no se
