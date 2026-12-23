@@ -18,6 +18,10 @@
 | Comentario | Qué pide | Estado |
 |---|---|---|
 
+## Rondas
+| Versión | Modelo | QA | Nota |
+|---|---|---|---|
+
 ## Pendiente de respuesta
 - 
 

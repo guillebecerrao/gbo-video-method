@@ -129,6 +129,8 @@ Criterio de partida (no basado en benchmarks; ajustar según experiencia):
 
 - **Modelo más capaz (p. ej. Opus) — fases 0, 1, 5 y revisión contra `estilo.md`**: brief, guion, guion reverso, estrategia de corte. Es juicio editorial; un error aquí cuesta el video. También para construir o reparar scripts y adaptadores.
 - **Modelo rápido (p. ej. Sonnet) — fases 3, 4, 6, 7, 8 y 8.5**: ingesta, transcripción y glosario, corte con ffmpeg, Remotion con componentes ya definidos, render y textos de publicación.
+- **Con reparto entre agentes** (`references/orquestacion.md`), el modelo va por rol, no por fase: la sesión principal
+  queda en el más capaz y cada subagente se lanza con el suyo (§ Modelo de cada agente). Lo de abajo vale sin reparto.
 - **Al aprobar la estrategia (⏸ fase 5):** si la sesión corre en el modelo más capaz, sugerir en una línea cambiar con `/model`. Si el creador prefiere seguir, no volver a sugerirlo en esa sesión.
 - **Volver al modelo más capaz** si aparece una decisión editorial nueva (re-estructurar el corte, cambiar el hook) o un script falla de forma no trivial.
 - No usar el modelo más pequeño para la pasada de glosario: las correcciones dependen del contexto.
