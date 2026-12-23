@@ -1,6 +1,10 @@
 # Changelog
 
 ## Sin publicar
+- `references/orquestacion.md` § Modelo de cada agente: con reparto, cada subagente se lanza con el modelo de su rol
+  (lo procedural con el rápido, el juicio editorial con el más capaz), sube de modelo tras dos fallas de QA, el perfil
+  puede cambiarlo y cada ronda anota su modelo y su QA en `estado.md` § Rondas. `SKILL.md` y `templates/perfil.md` lo
+  enlazan (BL-017, pedido de Guillermo).
 - `references/frameback.md`, `references/orquestacion.md`: qué hacer con `review.final_reopened` y `review.final_kept`
   (Frameback posterior a 0.2.0, PROTOCOL §9.9.1; opcionales) y opciones de audio comparables en un mismo mensaje (BL-015).
 - `references/frameback.md`, `references/pedidos.md`, `references/orquestacion.md`: textos editados por el creador

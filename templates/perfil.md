@@ -44,4 +44,6 @@ describir el rol de cada uno y qué tiene instalado. Ejemplo:
 
 ## Preferencias de trabajo
 - **Modelo por fase:** (usar la recomendación de la skill o indicar otra)
+- **Modelo por rol con reparto entre agentes:** (usar la tabla de `references/orquestacion.md` o indicar cambios, ej.
+  «textos de publicación con el más capaz»)
 - **Otras reglas personales:**
