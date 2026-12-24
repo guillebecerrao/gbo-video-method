@@ -124,17 +124,19 @@ listo, preguntas y cambios que necesitas en lo compartido. Sin transcripciones n
 - Antes de que la base común cambie un script o una pista que usan piezas en curso, esperar a que terminen su ronda;
   si no puede esperar, dejar la versión nueva con otro nombre.
 
-## Renders: de a uno
+## Renders: de a uno por cola
 
-Los completos los lanza el orquestador, en segundo plano y siempre por la cola, que es una sola para todo el computador:
+Los completos los lanza el orquestador, en segundo plano y siempre por una cola. Hay dos por computador: `largo` (el
+video largo) y `corto` (reels y shorts, la de por defecto), para que un reel no espere detrás del render del largo:
 
 ```
-python3 <skill>/scripts/render_lock.py --label <pieza>_v<NN+1> --log edit/<pieza>/render.log -- <comando de render>
+python3 <skill>/scripts/render_lock.py --cola <largo|corto> --label <pieza>_v<NN+1> --log edit/<pieza>/render.log -- <comando de render>
 ```
 
-Espera su turno, no mezcla la salida con el contexto y avisa al terminar. Si el largo y un reel están listos a la vez,
-va primero el reel; lo que ya se está renderizando no se interrumpe. Un cuadro suelto o una prueba de pocos segundos no
-necesita cola.
+Dentro de una cola va de a uno: espera su turno, no mezcla la salida con el contexto y avisa al terminar. Si hay dos
+reels listos a la vez, van uno tras otro; lo que ya se está renderizando no se interrumpe. Entre colas corren en
+paralelo, y dos renders a la vez compiten por CPU: es un límite por medir en un render real (si el largo se alarga
+mucho, volver a una sola cola). Un cuadro suelto o una prueba de pocos segundos no necesita cola.
 
 El render queda fuera de `entregas/` hasta pasar QA: `-o edit/<pieza>/staging/<nombre final>.mp4`. La portada del
 EDL se busca igual en `entregas/<pieza>/publicacion/`.
@@ -152,6 +154,22 @@ Comprueba en el resultado, no en lo que dijo el editor:
 2. **Cortes:** `cut_energy.py check`, y un cuadro a cada lado de cada corte nuevo. Sin cuadros negros ni huecos de video.
 3. **Cada comentario de la ronda y cada regla**, uno por uno, con el segundo donde se comprobó.
 4. Captions contra glosario y reglas, loudness y duración.
+
+### Qué se comprueba según lo que cambió
+
+Se comprueba lo que cambió en la ronda, no todo cada vez:
+
+| Qué cambió en la ronda | Qué se comprueba |
+|---|---|
+| Solo la portada | Primer cuadro y cover art |
+| Solo captions o textos en pantalla | Glosario, reglas y cuadros de esos tramos |
+| Un tramo o un corte | Voz contra el original en esos tramos (`voice_qa.py --only <inicio>-<fin>`, segundos de salida), cortes con `cut_energy.py`, un cuadro a cada lado |
+| Estructura, hook o mezcla | Todo |
+| Primera versión | Todo |
+
+Lo que no cambió no se vuelve a comprobar, salvo que el render entero sea nuevo (otro color, otra mezcla). Sigue siendo
+obligatorio que el QA lo haga otro agente y que con fallas no se entregue. Varios QA pueden correr en paralelo mientras
+ninguno renderice.
 
 Deja `qa_vNN.md` y responde `aprobado` o la lista de fallas con su segundo. Con fallas **no se entrega**: vuelven al
 agente de la pieza. Si falla dos veces por lo mismo, el orquestador mira el problema o se lo cuenta al creador.
