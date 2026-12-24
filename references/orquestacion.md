@@ -160,7 +160,9 @@ agente de la pieza. Si falla dos veces por lo mismo, el orquestador mira el prob
 ## Entregar
 
 Lo hace el orquestador, pieza por pieza, con el orden de `references/frameback.md` (processing → mover el render
-aprobado y sus sidecars a `entregas/<pieza>/` → `applied` → delivered → abrir la nueva → `deliver.py`). No hay que
+aprobado y sus sidecars a `entregas/<pieza>/` → `applied` → delivered → abrir la nueva → `deliver.py`). Antes de
+moverlo corre `scripts/verificar_entrega.py <proyecto> <pieza> --archivo <render>`: con fallas no se entrega, vuelve al
+agente de la pieza. No hay que
 rearmar la vigilancia. Después actualiza la versión vigente en `estado.md`.
 
 ## Cuidar el contexto de la sesión principal
