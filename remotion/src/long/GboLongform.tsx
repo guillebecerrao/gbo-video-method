@@ -425,12 +425,16 @@ export const GboLongform: React.FC<LongProps> = (props) => {
   const fullDark = props.cards.find((c) => (c.kind === "title" || c.kind === "outro") && t >= c.from && t <= c.to);
   const total = props.chapters.length;
   const chTitle = (n: number) => props.chapters.find((c) => c.n === n)?.title ?? "";
+  if (props.ronda === "pildora") {
+    return <AbsoluteFill><ChapterPill chapters={props.chapters} hidden={!!fullDark} /></AbsoluteFill>;
+  }
+  const solo = props.ronda === "graficos";   // live round: designed graphics only, over a transparent background
   return (
-    <AbsoluteFill style={{ backgroundColor: theme.ink }}>
-      <OffthreadVideo src={staticFile(props.video)} style={{ width: 1920, height: 1080 }} muted />
+    <AbsoluteFill style={solo ? undefined : { backgroundColor: theme.ink }}>
+      {!solo && <OffthreadVideo src={staticFile(props.video)} style={{ width: 1920, height: 1080 }} muted />}
       <Beats beats={props.beats} />
       {props.lowerThirds.map((l, i) => <LowerThird key={i} {...l} />)}
-      <ChapterPill chapters={props.chapters} hidden={!!fullDark} />
+      {!solo && <ChapterPill chapters={props.chapters} hidden={!!fullDark} />}
       {props.cards.map((c, i) => {
         switch (c.kind) {
           case "chapter": return <ChapterCard key={i} card={c} total={total} pillTitle={chTitle(c.n)} />;
@@ -439,7 +443,7 @@ export const GboLongform: React.FC<LongProps> = (props) => {
           case "tag": return <Tag key={i} card={c} />;
         }
       })}
-      <Captions chunks={props.captions} hidden={!!covering} />
+      {!solo && <Captions chunks={props.captions} hidden={!!covering} />}
     </AbsoluteFill>
   );
 };

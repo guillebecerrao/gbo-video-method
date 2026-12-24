@@ -120,6 +120,65 @@ una sola capa. Un cambio sin transición es un corte: dos capas.
 
 La salida es `manifest.json` con el contrato de Frameback. Los medios van en `media/`, enlazados desde la caché.
 
+## Traductores incluidos
+
+La skill trae el traductor de cada composición pública de `remotion/` con video y tiempo. Todos usan la misma ronda de
+dos pasos (`traducir` → `armar`), reciben las props que ya usa el render final y comparten `remotion/src/ronda-comun.ts`
+(mapa de tiempos, resolución de fuentes, ventanas de gráficos, subtítulos).
+
+| Composición | Traductor | `--size` de `armar` |
+|---|---|---|
+| `GboLongform` | `remotion/src/long/ronda.ts` | def. (1440x810) |
+| `GboReel` | `remotion/src/reel/ronda.ts` | `576x1024` |
+| `GboVertical` | `remotion/src/ronda-vertical.ts` | `576x1024` |
+| `GboMontage` | `remotion/src/reel/ronda-montage.ts` | `576x1024` |
+
+Los `Still` (`GboThumb`, `GboCover*`) no tienen ronda: no tienen tiempo. En los 9:16 el `--size` por defecto no sirve: el
+tope de Frameback es 1920×1080 y la proporción debe ser la del diseño 1080×1920.
+
+```bash
+python3 scripts/ronda.py traducir remotion/src/long/ronda.ts props.json -o edit/escena.json \
+  --opciones '{"public": "/ruta/al/public", "audio": {"path": "/ruta/mezcla.wav"}}'
+python3 scripts/ronda.py revisar edit/escena.json
+~/Developer/video-use/.venv/bin/python scripts/ronda.py armar edit/escena.json -o entregas/<pieza>/<…>_v01.round
+```
+
+**La prop `ronda`.** Lo que tiene diseño no se copia: cada composición tiene una prop opcional `ronda` que le pide solo una
+parte (`"graficos"`: sin video ni captions y con fondo transparente; `"pildora"` / `"topic"`: la píldora persistente;
+`"fin"`: la tarjeta final, que va sobre los subtítulos). Sin la prop, la composición se renderiza idéntica a antes (0 píxeles
+distintos en los stills de comparación). Los clips de gráficos se piden solo en las ventanas con algo visible, unidas si
+están a menos de `unir` segundos (def. 1), y sus props llevan solo lo que se ve en la ventana. Lo que pasa mucho tiempo
+quieto (píldora de capítulo, píldora de tema) va como still.
+
+**Opciones** (todas opcionales, en `--opciones`):
+
+| Opción | Qué hace |
+|---|---|
+| `desde`, `hasta` | tramo de las props (s) que entra en la ronda; el 0 de la ronda es `desde` |
+| `speed` | aceleración posterior al render (def. 1) |
+| `fuentes` | mapa prefijo (o nombre exacto) → carpeta (o archivo) local para los `video` de las props; sin coincidencia, una ruta relativa se busca en `public` y una absoluta va tal cual |
+| `public` | el `--public-dir` con el que se renderiza |
+| `audio` | `{"path", "start"?}` mezcla ya hecha (`start` = segundo del archivo que corresponde al 0 de las props) o `false`. Sin esto, `GboVertical` y `GboMontage` usan el audio de su video; `GboLongform` y `GboReel` lo silencian y la ronda sale muda, con aviso en `notas` |
+| `subs` | `false` quita los subtítulos |
+| `tipografia` | `.ttf` de los subtítulos (Pillow lo necesita), o mapa peso → ruta (`{"700": …, "800": …}`). Def.: `<proyecto>/fonts/<Familia>-<peso>.ttf` |
+| `unir` | ventana mínima entre clips de gráficos, en s de props (def. 1) |
+| `zooms` | solo `GboMontage`: `false` deja el video fijo, sin punch-zoom |
+
+**Cómo se traduce cada cosa.**
+
+- *Video.* `GboLongform` y `GboReel`: una capa a pantalla completa con `fit: cover`. `GboVertical`: el split screen
+  (ventana de alto 1920 − 960·k con el cuadro subido 80·k) es `fit: cover` con foco `[0.5, 80/960]` en una caja que baja y
+  sube con `keys` y la curva cúbica de la composición. `GboMontage`: cada punch-zoom es una caja `[ox·W(1−s), oy·H(1−s), W·s,
+  H·s]` con dos claves; la caja se sale del cuadro, igual que `transform: scale` (comprobar que Frameback la acepta).
+- *Captions.* Una capa `subs` por estilo, con la tipografía, el tamaño, los colores y el radio de la composición (y el naranjo del
+  chunk del CTA en `GboVertical`/`GboMontage`). Van **fijos por línea**: se pierden el resalte de la palabra enfática, el
+  atenuado de las palabras aún no dichas, la entrada con resorte y la sombra; el vidrio de `GboLongform` (`backdrop-filter`) sale
+  como papel al 84 % sin desenfoque. En `GboVertical` los captions viajan por la costura del split: en la ronda van a y = 1340
+  fuera del split y a y = 1070 dentro. Se ocultan donde la composición los oculta (tarjetas que cubren, tarjeta final).
+- *Portada (`cover`, `coverFrames`).* No entra en la ronda: el traductor la ignora y la ronda empieza en el contenido. La
+  portada se pone al renderizar en alta, como siempre.
+- *Audio.* La mezcla llega hecha (ver `audio`); `desde` y `speed` mueven su inicio.
+
 ## Caché y disco
 
 - La caché vive en el taller: `<proyecto>/edit/rondas/` (o `--cache`). Las claves son por contenido: ruta, tamaño y

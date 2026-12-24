@@ -278,15 +278,20 @@ export const EndCard: React.FC<{ e: ReelProps["end"] }> = ({ e }) => {
 };
 
 export const GboReel: React.FC<ReelProps> = (props) => {
+  if (props.ronda === "topic") {   // live round: the persistent topic pill alone, transparent
+    return <AbsoluteFill>{props.topic && <Topic p={props.topic} sides={props.sides} />}</AbsoluteFill>;
+  }
+  if (props.ronda === "fin") return <AbsoluteFill><EndCard e={props.end} /></AbsoluteFill>;   // live round: end card alone
+  const solo = props.ronda === "graficos";   // live round: designed graphics only (no end card), over a transparent background
   return (
-    <AbsoluteFill style={{ backgroundColor: theme.ink }}>
-      <OffthreadVideo src={staticFile(props.video)} muted style={{ width: 1080, height: 1920 }} />
+    <AbsoluteFill style={solo ? undefined : { backgroundColor: theme.ink }}>
+      {!solo && <OffthreadVideo src={staticFile(props.video)} muted style={{ width: 1080, height: 1920 }} />}
       {props.topic && <Topic p={props.topic} sides={props.sides} />}
       {props.panels.map((p, i) => <Panel key={i} p={p} />)}
       {props.tags.map((g, i) => <NameTag key={i} {...g} />)}
       <Hook h={props.hook} />
-      <Captions chunks={props.captions} hideFrom={props.end.from + 0.3} />
-      <EndCard e={props.end} />
+      {!solo && <Captions chunks={props.captions} hideFrom={props.end.from + 0.3} />}
+      {!solo && <EndCard e={props.end} />}
     </AbsoluteFill>
   );
 };

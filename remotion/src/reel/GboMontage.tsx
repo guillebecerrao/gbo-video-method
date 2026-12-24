@@ -21,6 +21,9 @@ export type MontageProps = {
   flashes: Flash[];
   captionY?: number;
   captionStyle?: "paper" | "dark";
+  // Live-round hook (ronda-montage.ts). Absent = the composition renders exactly as before.
+  // "graficos" = only cards and flashes: no video (so no zoom), no captions, transparent.
+  ronda?: "graficos";
 };
 
 const Card: React.FC<{ c: SpecCard; t: number }> = ({ c, t }) => {
@@ -62,14 +65,15 @@ export const GboMontage: React.FC<MontageProps> = (props) => {
     if (t >= f.at && t < f.at + d) flash = Math.max(flash, (f.peak ?? 0.7) * (1 - (t - f.at) / d));
   }
 
+  const solo = props.ronda === "graficos";   // live round: cards and flashes only, over a transparent background
   return (
-    <AbsoluteFill style={{ backgroundColor: theme.ink }}>
-      <AbsoluteFill style={{ transform: `scale(${scale})`, transformOrigin: origin }}>
+    <AbsoluteFill style={solo ? undefined : { backgroundColor: theme.ink }}>
+      {!solo && <AbsoluteFill style={{ transform: `scale(${scale})`, transformOrigin: origin }}>
         <OffthreadVideo src={staticFile(props.video)} style={{ width: 1080, height: 1920 }} />
-      </AbsoluteFill>
+      </AbsoluteFill>}
       {flash > 0 && <AbsoluteFill style={{ backgroundColor: theme.paper, opacity: flash }} />}
       {props.cards.map((c, i) => <Card key={i} c={c} t={t} />)}
-      <Captions chunks={props.captions} yCenter={props.captionY ?? 1340} variant={props.captionStyle ?? "dark"} />
+      {!solo && <Captions chunks={props.captions} yCenter={props.captionY ?? 1340} variant={props.captionStyle ?? "dark"} />}
     </AbsoluteFill>
   );
 };

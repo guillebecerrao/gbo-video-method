@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 — 2026-12-24
+- Traductores de ronda en vivo para las composiciones públicas (BL-031): `GboLongform` (`long/ronda.ts`), `GboReel`
+  (`reel/ronda.ts`), `GboVertical` (`ronda-vertical.ts`) y `GboMontage` (`reel/ronda-montage.ts`), con las piezas
+  comunes en `ronda-comun.ts`. Cada composición recibe una prop opcional `ronda` (`graficos`, `pildora`, `topic`, `fin`)
+  que dibuja solo sus gráficos sobre fondo transparente; sin ella se renderiza idéntica. `references/ronda.md` §
+  Traductores incluidos.
+
 ## 0.15.1 — 2026-12-24
 - Ronda: fidelidad. Las copias livianas salen sin B-frames (`-bf 0`) y con los pts de la fuente (`-fps_mode passthrough`):
   con B-frames el primer cuadro queda 2 pasos más tarde en el archivo y solo una lista de edición lo devuelve a su sitio.
