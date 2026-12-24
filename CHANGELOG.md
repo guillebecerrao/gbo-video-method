@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0 — 2026-12-24
+- Ronda en vivo (BL-031; motor de Frameback BL-166/BL-169): `scripts/ronda.py` (`armar`, `revisar`, `limpiar`) arma
+  `entregas/<pieza>/<…>_vNN.round/manifest.json` desde una escena neutra (video con caja y encuadre, imágenes, clips
+  con alfa, tramos de Remotion y subtítulos como PNG), con caché por contenido en `edit/rondas/` enlazada por hardlink
+  y los topes del contrato. `deliver.py` cuenta y archiva una carpeta `.round` con su revisión como un MP4.
+  `references/ronda.md`.
+
 ## 0.13.0 — 2026-12-24
 - Revisar en baja y aprobar en alta (BL-023, contrato de Frameback BL-164): `gbo_render.py` y `reel_render.py` con
   `--borrador` (540×960 y `"quality": "draft"` en el sidecar) y `--render-of <borrador>` (render en alta con `renderOf`

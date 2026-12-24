@@ -142,6 +142,12 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   se bloqueó por error, el creador puede pulsar **Reopen review** en el panel de comentarios.
 
 
+## Ronda en vivo (`_vNN.round`)
+
+Una versión puede entregarse como **ronda**: una carpeta `<stem>.round/manifest.json` que Frameback compone en el Mac
+sin render. Usa el mismo contador, el mismo `frameback open` y el mismo archivado que un MP4. Cómo se arma, la escena y
+los topes están en `references/ronda.md`.
+
 ## Revisar en baja y aprobar en alta (`quality: "draft"`)
 
 Contrato de Frameback BL-164 (PROTOCOL §9.9.2). Las rondas se revisan en baja, que renderiza mucho más rápido, y la
