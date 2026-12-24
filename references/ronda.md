@@ -126,15 +126,15 @@ La skill trae el traductor de cada composición pública de `remotion/` con vide
 dos pasos (`traducir` → `armar`), reciben las props que ya usa el render final y comparten `remotion/src/ronda-comun.ts`
 (mapa de tiempos, resolución de fuentes, ventanas de gráficos, subtítulos).
 
-| Composición | Traductor | `--size` de `armar` |
+| Composición | Traductor | Salida de `armar` sin `--size` |
 |---|---|---|
-| `GboLongform` | `remotion/src/long/ronda.ts` | def. (1440x810) |
-| `GboReel` | `remotion/src/reel/ronda.ts` | `576x1024` |
-| `GboVertical` | `remotion/src/ronda-vertical.ts` | `576x1024` |
-| `GboMontage` | `remotion/src/reel/ronda-montage.ts` | `576x1024` |
+| `GboLongform` | `remotion/src/long/ronda.ts` | 1440x810 |
+| `GboReel` | `remotion/src/reel/ronda.ts` | 576x1024 |
+| `GboVertical` | `remotion/src/ronda-vertical.ts` | 576x1024 |
+| `GboMontage` | `remotion/src/reel/ronda-montage.ts` | 576x1024 |
 
-Los `Still` (`GboThumb`, `GboCover*`) no tienen ronda: no tienen tiempo. En los 9:16 el `--size` por defecto no sirve: el
-tope de Frameback es 1920×1080 y la proporción debe ser la del diseño 1080×1920.
+Los `Still` (`GboThumb`, `GboCover*`) no tienen ronda: no tienen tiempo. Sin `--size`, `armar` deriva el tamaño de
+`design`; con `--size` manda lo que pases, que debe mantener esa proporción.
 
 ```bash
 python3 scripts/ronda.py traducir remotion/src/long/ronda.ts props.json -o edit/escena.json \
@@ -194,8 +194,9 @@ quieto (píldora de capítulo, píldora de tema) va como still.
 Por ronda: 5000 capas, 16 visibles a la vez, 16 fuentes de video a la vez, hasta 3 h, `manifest.json` de hasta 4 MiB y
 4000 archivos distintos. Claves: hasta 8 por capa y 20 000 en total, cajas de al menos 2×2 px, una transición dura al
 menos 0,2 s y por ahora se animan como máximo 4 capas a la vez (Frameback lo está midiendo). El tamaño de salida es como
-máximo 1920×1080; por defecto es 1440×810. `ronda.py revisar <escena>` cuenta capas, fuentes, claves y capas animadas a
-la vez sin armar nada.
+máximo 1920×1080. Sin `--size` sale de la proporción de `design`, en píxeles pares: lado largo de hasta 1440 en
+horizontal o cuadrado (16:9 → 1440×810) y de hasta 1024 en vertical (9:16 → 576×1024). `ronda.py revisar <escena>`
+cuenta capas, fuentes, claves y capas animadas a la vez sin armar nada.
 
 Un episodio de 48 min con subtítulos y dos cámaras ronda las 3000 capas.
 

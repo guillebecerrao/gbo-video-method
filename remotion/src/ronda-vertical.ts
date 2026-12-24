@@ -1,7 +1,7 @@
 // Traductor de ronda en vivo de GboVertical (9:16, 1080×1920): props → escena de `ronda.py` (gbo-video, references/ronda.md).
 //
 //   python3 <skill>/scripts/ronda.py traducir remotion/src/ronda-vertical.ts props.json -o edit/escena.json --opciones '{…}'
-//   python3 <skill>/scripts/ronda.py armar edit/escena.json -o entregas/<pieza>/<…>_vNN.round --size 576x1024
+//   python3 <skill>/scripts/ronda.py armar edit/escena.json -o entregas/<pieza>/<…>_vNN.round      (sale a 576×1024)
 //
 // Qué hay en la ronda:
 //  · video     GboVertical pone el video a 1080×1920 en una ventana que se achica de arriba hacia abajo en los `splits`
@@ -116,7 +116,6 @@ export function ronda(props: GboProps, opciones: Opciones = {}) {
   if (audio) escena.audio = audio;
   escena.notas = [...ctx.notas, ...notas,
     "captions fijos por línea (sin resalte de la palabra enfática ni entrada de 0,12 s); en un split, y fija a 1070 en vez de viajar por la costura",
-    "el fondo ink detrás del video no se pinta: en un split el panel cubre todo lo que deja libre la ventana",
-    "armar: esta composición es 9:16, pasa --size (p. ej. 576x1024; el tope es 1920×1080)"];
+    "el fondo ink detrás del video no se pinta: en un split el panel cubre todo lo que deja libre la ventana"];
   return escena;
 }

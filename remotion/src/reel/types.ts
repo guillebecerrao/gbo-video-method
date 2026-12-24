@@ -15,7 +15,7 @@ export type ReelProps = {
   end: { from: number; title: string; cta: string; url: string; foot?: string;
     typeAt: number; charDur: number; clickAt: number };
   // Live-round hook (ronda.ts). Absent = the composition renders exactly as before.
-  //   "graficos" = only the designed graphics (hook, panels, tags, end card): no video, no captions, no end card, transparent
+  //   "graficos" = only the designed graphics (hook, panels, tags, topic pill): no video, no captions, no end card, transparent
   //   "topic"    = only the persistent topic pill (steady state), transparent
   //   "fin"      = only the end card, transparent (it sits above the captions)
   ronda?: "graficos" | "topic" | "fin";

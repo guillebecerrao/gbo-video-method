@@ -1,7 +1,7 @@
 // Traductor de ronda en vivo de GboMontage (9:16, 1080×1920): props → escena de `ronda.py` (gbo-video, references/ronda.md).
 //
 //   python3 <skill>/scripts/ronda.py traducir remotion/src/reel/ronda-montage.ts props.json -o edit/escena.json --opciones '{…}'
-//   python3 <skill>/scripts/ronda.py armar edit/escena.json -o entregas/<pieza>/<…>_vNN.round --size 576x1024
+//   python3 <skill>/scripts/ronda.py armar edit/escena.json -o entregas/<pieza>/<…>_vNN.round      (sale a 576×1024)
 //
 // Qué hay en la ronda:
 //  · video     una capa a pantalla completa (`fit: cover`), partida en cada punch-zoom. Un zoom (scale s alrededor de
@@ -82,7 +82,6 @@ export function ronda(props: MontageProps, opciones: Opciones = {}) {
   if (audio) escena.audio = audio;
   escena.notas = [...ctx.notas, ...notas,
     "captions fijos por línea (sin resalte de la palabra enfática, sin atenuado ni entrada)",
-    "los zooms usan cajas que se salen del cuadro: comprobar que Frameback las acepta (opciones.zooms: false los quita)",
-    "armar: esta composición es 9:16, pasa --size (p. ej. 576x1024; el tope es 1920×1080)"];
+    "los zooms usan cajas que se salen del cuadro: comprobar que Frameback las acepta (opciones.zooms: false los quita)"];
   return escena;
 }

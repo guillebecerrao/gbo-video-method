@@ -6,6 +6,10 @@
   comunes en `ronda-comun.ts`. Cada composición recibe una prop opcional `ronda` (`graficos`, `pildora`, `topic`, `fin`)
   que dibuja solo sus gráficos sobre fondo transparente; sin ella se renderiza idéntica. `references/ronda.md` §
   Traductores incluidos.
+- `armar` sin `--size` deriva el tamaño de `design` (16:9 → 1440x810, 9:16 → 576x1024, otras proporciones en píxeles
+  pares): los 9:16 ya no necesitan `--size`.
+- `GboReel` en ronda: la píldora de tema ya no sale dos veces (clip de gráficos y still) cuando coincide con un panel,
+  tag o hook, ni falta en tramos de un lado de 0,4 a 0,5 s.
 
 ## 0.15.1 — 2026-12-24
 - Ronda: fidelidad. Las copias livianas salen sin B-frames (`-bf 0`) y con los pts de la fuente (`-fps_mode passthrough`):

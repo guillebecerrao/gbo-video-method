@@ -8,7 +8,7 @@ qué caja, qué imagen o clip con alfa encima, y la mezcla. Mover un corte o un 
 La skill no sabe de composiciones: el traductor de cada composición convierte sus props a una **escena** neutra
 (references/ronda.md) y este script hace lo pesado una sola vez, con caché por contenido:
 
-    python3 scripts/ronda.py armar <escena.json> -o <carpeta_ronda> [--size 1440x810] [--cache DIR]
+    python3 scripts/ronda.py armar <escena.json> -o <carpeta_ronda> [--size WxH] [--cache DIR]
         copias livianas de las fuentes, clips de Remotion con alfa, subtítulos como imágenes, la mezcla recortada
         y manifest.json; lo ya hecho se reutiliza, así que una ronda nueva tarda segundos salvo lo que cambió
     python3 scripts/ronda.py revisar <escena.json>
@@ -41,6 +41,7 @@ MAX_DURATION = 3 * 3600   # s
 MAX_MANIFEST = 4 * 1024 * 1024
 MAX_FILES = 4000          # archivos distintos
 MAX_SIZE = (1920, 1080)
+LONG_SIDE = (1440, 1024)  # lado largo de salida por defecto: horizontal (o cuadrado), vertical
 MAX_KEYS_LAYER = 8        # claves por capa
 MAX_KEYS = 20000          # claves en total
 MAX_ANIMATED = 4          # capas animándose a la vez (Frameback lo está midiendo)
@@ -373,6 +374,20 @@ def sub_png(cache: Cache, text: str, st: dict, k: float) -> tuple[Path, tuple[in
     return cache.get(key, ".png", make), (w, h)
 
 
+def default_size(design) -> tuple[int, int]:
+    """Tamaño de salida sin --size: la proporción de `design` en cajas pares, dentro de LONG_SIDE y de MAX_SIZE."""
+    dw, dh = design
+    long = LONG_SIDE[0] if dw >= dh else LONG_SIDE[1]
+    k = min(long / max(dw, dh), MAX_SIZE[0] / dw, MAX_SIZE[1] / dh)
+    # los dos lados salen del mismo factor (ninguno pasa su tope, que es par); si al redondear a pares la proporción se
+    # corre, se achica hasta pasar el mismo chequeo que hace build
+    w, h = even(dw * k), even(dh * k)
+    while max(w, h) > 2 and abs(h / dh - w / dw) > 0.01:
+        k -= 2 / max(dw, dh)
+        w, h = even(dw * k), even(dh * k)
+    return w, h
+
+
 # ── armar ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: int, log=print) -> dict:
@@ -593,7 +608,8 @@ def main() -> int:
     a = sp.add_parser("armar", help="arma la carpeta de la ronda")
     a.add_argument("escena", type=Path)
     a.add_argument("-o", "--out", type=Path, required=True)
-    a.add_argument("--size", type=parse_size, default=(1440, 810))
+    a.add_argument("--size", type=parse_size, help="WxH de salida; def. según design: 16:9 → 1440x810, "
+                                                    "9:16 → 576x1024")
     a.add_argument("--proxy-h", type=int, default=540, help="alto de las copias livianas (def. 540)")
     a.add_argument("--cache", type=Path, help="def. <proyecto>/edit/rondas/ (el taller)")
     r = sp.add_parser("revisar", help="valida la escena sin armar nada")
@@ -646,7 +662,7 @@ def main() -> int:
         t = time.time()
         cache = Cache(args.cache or default_cache(args.out))
         work = args.out.with_name(args.out.name + ".tmp")   # Frameback no reconoce este nombre: no ve rondas a medias
-        man = build(esc, work, args.size, cache, args.proxy_h)
+        man = build(esc, work, args.size or default_size(esc["design"]), cache, args.proxy_h)
         os.rename(work, args.out)
         print(f"ronda: {args.out / 'manifest.json'} · {len(man['layers'])} capas · {man['duration']} s · "
               f"caché {cache.hits} reutilizados, {cache.made} nuevos · {time.time() - t:.1f} s")
