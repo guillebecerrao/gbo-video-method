@@ -10,6 +10,8 @@
   pares): los 9:16 ya no necesitan `--size`.
 - `GboReel` en ronda: la píldora de tema ya no sale dos veces (clip de gráficos y still) cuando coincide con un panel,
   tag o hook, ni falta en tramos de un lado de 0,4 a 0,5 s.
+- Reparto por modelo: el código lo escribe el modelo rápido y el más capaz lo diseña, diagnostica y revisa (antes los
+  scripts iban completos al más capaz). `references/orquestacion.md` § Modelo de cada agente.
 
 ## 0.15.1 — 2026-12-24
 - Ronda: fidelidad. Las copias livianas salen sin B-frames (`-bf 0`) y con los pts de la fuente (`-fps_mode passthrough`):

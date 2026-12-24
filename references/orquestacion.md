@@ -31,7 +31,8 @@ de la sesión y todo queda en el más capaz.
 | Pieza, ronda de ajustes (puntos de corte, captions, B-roll, mezcla, aplicar reglas ya escritas) | Rápido |
 | Pieza, ronda con decisión editorial (reestructurar, cambiar el hook, un gusto que no está escrito) | El más capaz |
 | Base común (ingesta, transcripción y glosario, voz, color) | Rápido; nunca el más pequeño para el glosario |
-| Scripts compartidos: construir o reparar uno que falló de forma no trivial | El más capaz |
+| Código (scripts, composiciones, traductores): diseño, diagnóstico de una falla no trivial y revisión del diff | El más capaz: lo hace el orquestador y lo entrega como encargo cerrado, con medidas y pruebas |
+| Código: escribirlo, probarlo y corregir lo que marque la revisión | Rápido |
 | QA | Rápido: comprueba con scripts y la lista, contra el resultado. En la `v01` de cada pieza, la revisión contra `estilo.md` va con el más capaz (SKILL.md § Modelo por fase) |
 | Textos de publicación, covers y thumbnails | Rápido |
 
