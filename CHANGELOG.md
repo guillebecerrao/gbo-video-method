@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 — 2026-12-24
+- Revisar en baja y aprobar en alta (BL-023, contrato de Frameback BL-164): `gbo_render.py` y `reel_render.py` con
+  `--borrador` (540×960 y `"quality": "draft"` en el sidecar) y `--render-of <borrador>` (render en alta con `renderOf`
+  y el montaje del borrador, comprobado antes de entregar con `frameback final deliver`). `scripts/borrador.py`
+  (`marcar`, `sellar`, `pedidos`) para renders de otras herramientas. `references/frameback.md` § Revisar en baja.
+
 ## 0.12.1 — 2026-12-24
 - `muted` en el `.timeline.json` deja de ser provisional: es contrato de Frameback (BL-163). `silenciar_pistas.py
   timeline` avisa si un `speaker` no es `multicam.speakers[].id` y recorta a 2000 tramos. `references/frameback.md`:

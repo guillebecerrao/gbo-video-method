@@ -592,6 +592,43 @@ def write_frameback_timeline(edl: dict, edit_dir: Path, seg_durs: list[float], o
     return path
 
 
+# ---------------------------------------- borrador / render en alta (BL-023) ----
+
+def add_quality_args(ap) -> None:
+    g = ap.add_argument_group("borrador y render en alta (references/frameback.md § Revisar en baja)")
+    g.add_argument("--borrador", action="store_true",
+                   help="revisión en baja: como --preview y el sidecar dice quality: draft (Frameback no lo copia a final)")
+    g.add_argument("--render-of", type=Path, metavar="BORRADOR",
+                   help="render en alta del borrador aprobado (review.final_requested): sidecar con renderOf y su montaje")
+
+
+def check_quality_args(ap, args) -> None:
+    if args.borrador:
+        args.preview = True
+    if args.render_of and args.preview:
+        ap.error("--render-of es el render en alta: no va con --preview ni --borrador")
+    if (args.borrador or args.render_of) and getattr(args, "no_timeline", False):
+        ap.error("--borrador y --render-of necesitan el sidecar .timeline.json")
+    if args.render_of and not args.render_of.is_file():
+        ap.error(f"no existe el borrador {args.render_of}")
+
+
+def apply_quality(args, out: Path) -> None:
+    """After the sidecar is written: mark the draft, or seal the full-quality render (exit 1 if it cannot pass)."""
+    if not (args.borrador or args.render_of):
+        return
+    import borrador  # junto a este script (scripts/ o la copia en edit/)
+    if args.borrador:
+        borrador.write_sidecar(out, borrador.mark_draft(borrador.load_sidecar(out)))
+        print("borrador → quality: draft (revisión en baja; al aprobarlo llega review.final_requested)")
+        return
+    try:
+        borrador.seal(out, args.render_of.resolve())
+    except borrador.BorradorError as e:
+        sys.exit(f"error: el render en alta no pasaría la entrega de Frameback ({e}); no entregar")
+    print(f"render en alta de {args.render_of.name} → entregar: frameback final deliver {out}")
+
+
 # ------------------------------------------------------------------ main ----
 
 def main() -> None:
@@ -604,8 +641,10 @@ def main() -> None:
                     help="no escribir el sidecar <salida>.timeline.json (Frameback, opcional)")
     ap.add_argument("--no-script", action="store_true",
                     help="no escribir el sidecar <salida>.script.json desde edit/guion.json (Frameback, opcional)")
+    add_quality_args(ap)
     add_cover_args(ap)
     args = ap.parse_args()
+    check_quality_args(ap, args)
 
     edl_path = args.edl.resolve()
     edit_dir = edl_path.parent
@@ -685,6 +724,7 @@ def main() -> None:
             print(f"timeline → {tl.name} (Frameback, opcional)")
         except Exception as e:  # el sidecar nunca debe romper un render
             print(f"aviso: no se escribió el timeline de Frameback: {e}", file=sys.stderr)
+    apply_quality(args, out)
     if not args.no_script and (edit_dir / "guion.json").is_file():
         try:
             import script_sidecar  # junto a este script (scripts/ o la copia en edit/)
