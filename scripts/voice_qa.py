@@ -136,6 +136,7 @@ def main() -> int:
         found.append((n / 100, "short", expected - n / 100, segs[-1]))
     if only:
         found = [f for f in found if f[1] == "short" or only[0] - 0.1 <= f[0] <= only[1] + 0.1]
+        missing = sum(f[2] for f in found if f[1] in ("lost", "short"))
     found.sort(key=lambda f: f[0])
     for at, kind, dur, s in found[:a.max_lines]:
         if kind == "short":

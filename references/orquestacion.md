@@ -158,17 +158,19 @@ Comprueba en el resultado, no en lo que dijo el editor:
 
 ### Qué se comprueba según lo que cambió
 
-Se comprueba lo que cambió en la ronda, no todo cada vez:
+Cada ronda es un render completo (también con solo otra portada, que corre el audio `coverFrames/fps`), así que las
+comprobaciones automáticas corren siempre sobre todo el video: `voice_qa.py` y `verificar_entrega.py`. Lo proporcional es
+lo que se mira a ojo y se comprueba uno por uno:
 
 | Qué cambió en la ronda | Qué se comprueba |
 |---|---|
 | Solo la portada | Primer cuadro y cover art |
 | Solo captions o textos en pantalla | Glosario, reglas y cuadros de esos tramos |
-| Un tramo o un corte | Voz contra el original en esos tramos (`voice_qa.py --only <inicio>-<fin>`, segundos de salida), cortes con `cut_energy.py`, un cuadro a cada lado |
+| Un tramo o un corte | Escuchar esos tramos (`voice_qa.py --only <inicio>-<fin>` enfoca el informe ahí), cortes con `cut_energy.py`, un cuadro a cada lado |
 | Estructura, hook o mezcla | Todo |
 | Primera versión | Todo |
 
-Lo que no cambió no se vuelve a comprobar, salvo que el render entero sea nuevo (otro color, otra mezcla). Sigue siendo
+Lo que no cambió no se vuelve a mirar, salvo que cambie algo de todo el video (otro color, otra mezcla). Sigue siendo
 obligatorio que el QA lo haga otro agente y que con fallas no se entregue. Varios QA pueden correr en paralelo mientras
 ninguno renderice.
 
