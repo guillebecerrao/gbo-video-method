@@ -142,6 +142,39 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   se bloqueó por error, el creador puede pulsar **Reopen review** en el panel de comentarios.
 
 
+## Revisar en baja y aprobar en alta (`quality: "draft"`)
+
+Contrato de Frameback BL-164 (PROTOCOL §9.9.2). Las rondas se revisan en baja, que renderiza mucho más rápido, y la
+pieza se renderiza en alta **una sola vez**, cuando el creador aprueba. Opcional: sin borrador todo sigue igual que
+siempre (se entrega en alta y «Approve as final» copia ese archivo).
+
+- **Cuándo:** rondas de ajustes del largo o de piezas pesadas, si el creador lo pide o ya lo usa en el proyecto. Una
+  pieza corta que renderiza rápido puede seguir entregándose en alta.
+- **Entregar un borrador:** `gbo_render.py … --borrador` o `reel_render.py … --borrador` (como `--preview`, 540×960, y
+  el sidecar dice `"quality": "draft"`). Un render que no sale de estos scripts (p. ej. el largo en Remotion) se marca
+  después: `python3 scripts/borrador.py marcar <video>`. El resto de la ronda no cambia: `frameback open`, `watch`,
+  comentarios, «Procesar», `_v<NN+1>`. **Un borrador es borrador para siempre**, aunque después se quite `quality`:
+  nunca llega a `final/` ni se publica.
+- **Cuando el creador aprueba un borrador** no se copia nada a final: llega `review.final_requested` `{file, montage,
+  at}` en `watch --json`, export y MCP (`borrador.py pedidos <proyecto>` lista los abiertos). Entonces:
+  1. Renderizar en alta **con el EDL que se aprobó** (`edl.json`; nada de `edl.next.json` ni cambios nuevos: el montaje
+     tiene que ser el mismo) una versión nueva de la pieza: `-o` con el nombre que da `deliver.py --next`, y
+     `--render-of entregas/<pieza>/<borrador>.mp4`. El script deja el sidecar sin `quality`, con `"renderOf"` y el
+     montaje exacto del borrador, y comprueba lo que Frameback va a comprobar (versión mayor, lo cortado de las
+     fuentes, portada, duración ±0,1 s, más píxeles); si algo falla, sale con error y no se entrega. Para un render
+     de Remotion: `borrador.py sellar <render> --de <borrador>`.
+  2. `frameback final deliver entregas/<pieza>/<render>.mp4` (MCP `frameback_deliver_final`). Si pasa, Frameback abre
+     el render como **revisión propia** con los comentarios del borrador en su estado; no hace falta `frameback open`.
+     Lanzar el `watch` sobre ese archivo y archivar el borrador con `deliver.py` como cualquier versión anterior.
+  3. **Pasa a final solo cuando el creador lo aprueba después de abrir esa revisión.** Nunca aprobar por él ni empujar
+     esa aprobación.
+- **Si la entrega falla**, Frameback no escribe nada y el pedido sigue abierto. Según el código: `montage_differs` →
+  se renderizó otro montaje (volver a `edl.json`); `duration_differs` / `not_higher` / `not_newer` / `no_render_of` →
+  corregir el render; `cannot_check` → el archivo no se puede medir. `no_request` → el creador aprobó otra versión o el
+  pedido se canceló (`review.final_request_cancelled`): no reintentar, avisar. Nunca reintentar a ciegas.
+- **No confundir con `--preview`:** un preview sin `--borrador` cuenta como alta para Frameback (solo avisa
+  `smallerThan`), y aprobarlo copiaría a final un archivo en baja.
+
 ## Silencios en multipista (`muted`)
 
 Si la pieza lleva micrófonos silenciados con `silenciar_pistas.py` (`references/estilo.md` § Voz):

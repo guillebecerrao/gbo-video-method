@@ -92,7 +92,7 @@ if Path(_ff).is_dir():
     os.environ["PATH"] = _ff + os.pathsep + os.environ["PATH"]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from gbo_render import (chunk, norm, ass_time, add_cover_args, cover_settings, cover_input, cover_filter,  # noqa: E402
+from gbo_render import (chunk, norm, ass_time, add_cover_args, add_quality_args, check_quality_args, apply_quality, cover_settings, cover_input, cover_filter,  # noqa: E402
                         cover_delay_samples, cover_art_args, shift_timeline, piece_folder)
 from gbo_render import cover_artifact_for_size  # noqa: E402
 from gbo_render import _load_deliver  # noqa: E402
@@ -195,8 +195,10 @@ def main():
     ap.add_argument("--work", type=Path, help="carpeta de intermedios (default: edit/work_preview|work_final)")
     ap.add_argument("--no-script", action="store_true",
                     help="no escribir el sidecar <salida>.script.json desde edit/guion.json (Frameback, opcional)")
+    add_quality_args(ap)
     add_cover_args(ap)
     a = ap.parse_args()
+    check_quality_args(ap, a)
 
     edl = json.loads(a.edl.read_text())
     edit = (a.edit_dir or a.edl.resolve().parent).resolve()
@@ -602,6 +604,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             "tracks": [{"id": i, "label": l, "kind": k, "items": it} for i, l, k, it in tracks if it]}
     shift_timeline(side, cover_off, cover_n, cover)   # file time; declares coverFrames / cover
     out.with_suffix(".timeline.json").write_text(json.dumps(side, ensure_ascii=False, indent=1))
+    apply_quality(a, out)   # BL-023: borrador (quality: draft) o render en alta (renderOf)
     (work / "timing.json").write_text(json.dumps(segs, ensure_ascii=False, indent=1))
     if not a.no_script and (edit / "guion.json").is_file():
         try:
