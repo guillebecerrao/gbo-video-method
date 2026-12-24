@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1 — 2026-12-24
+- Ronda: fidelidad. Las copias livianas salen sin B-frames (`-bf 0`) y con los pts de la fuente (`-fps_mode passthrough`):
+  con B-frames el primer cuadro queda 2 pasos más tarde en el archivo y solo una lista de edición lo devuelve a su sitio.
+  `armar` descarta con aviso las capas que duran menos de un cuadro o quedan fuera de `[0, duration]`, y las líneas de
+  subtítulos que otro hablante deja sin tiempo (empiezan en el mismo instante). `references/ronda.md` § Fidelidad de tiempo.
+
 ## 0.15.0 — 2026-12-24
 - Cajas animadas en la ronda (contrato de Frameback BL-169): `keys` (t relativo, box, opacity, ease con cubic-bezier),
   `fit` cover|contain con `focus`, y `radius`, en capas video, clip e image; `ronda.py` las escala, valida los topes

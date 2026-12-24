@@ -231,7 +231,10 @@ def sub_lines(L: dict) -> list[dict]:
         end = ln[-1]["end"] + tail
         if i + 1 < len(lines):
             end = min(end, lines[i + 1][0]["start"])
-        out.append({"start": ln[0]["start"], "end": end, "text": " ".join(x["text"] for x in ln)})
+        # Dos hablantes que empiezan en el mismo instante: la línea que corta el cambio de hablante se queda sin tiempo
+        # (el recorte a la siguiente la deja en start == end) y no hay dónde mostrarla; se omite (`armar` lo avisa).
+        if end > ln[0]["start"]:
+            out.append({"start": ln[0]["start"], "end": end, "text": " ".join(x["text"] for x in ln)})
     return out
 
 
@@ -251,12 +254,17 @@ def simultaneous(layers: list[dict], key=lambda L: L["source"]) -> int:
 def proxy(cache: Cache, src: Path, h: int) -> tuple[Path, tuple[int, int]]:
     sw, sh = probe_wh(src)
     pw, ph = even(sw * h / sh), h
-    key = sha({"proxy": file_key(src), "w": pw, "h": ph, "v": 1})
+    key = sha({"proxy": file_key(src), "w": pw, "h": ph, "v": 2})
 
     def make(tmp: Path):
+        # Sin B-frames (`-bf 0`) el pts del primer cuadro es 0 y no hace falta lista de edición: con B-frames, x264 guarda los
+        # cuadros 2 pasos (0,08 s a 25 fps) más tarde en el archivo y una «lista de edición» los devuelve a su sitio; un
+        # lector que la ignore mostraría la imagen corrida esos cuadros. `-fps_mode passthrough` conserva los pts de la
+        # fuente tal cual (nada de duplicar ni soltar cuadros).
         run([FF, "-nostdin", "-v", "error", "-y", "-i", str(src), "-an", "-vf", f"scale={pw}:{ph},format=yuv420p",
              "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-g", "30", "-keyint_min", "30",
-             "-sc_threshold", "0", "-threads", "2", "-movflags", "+faststart", str(tmp)])
+             "-sc_threshold", "0", "-bf", "0", "-fps_mode", "passthrough", "-threads", "2", "-movflags", "+faststart",
+             str(tmp)])
     return cache.get(key, ".mp4", make), (pw, ph)
 
 
@@ -442,6 +450,7 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
                                "start": round(ln["start"], 3), "end": round(ln["end"], 3),
                                "box": [round((W - w) / 2), round(H - bottom - h), w, h], "z": z})
 
+    layers = drop_invalid(layers, esc["duration"], fps)
     check_limits(esc["duration"], layers)
 
     man = {"version": 1, "duration": esc["duration"], "fps": fps, "size": [W, H], "speed": speed,
@@ -494,6 +503,33 @@ def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ron
             raise EscenaError(f"falló el traductor: {(r.stderr or r.stdout).strip()[-800:]}")
         os.replace(tmp, out)
     return json.loads(out.read_text())
+
+
+def drop_invalid(layers: list[dict], duration: float, fps: float) -> list[dict]:
+    """Red de seguridad: el motor no dibuja una capa que dura menos de un cuadro ni una fuera de [0, duration].
+    Una capa sin claves que se pasa del final se recorta a `duration`; con claves, o si queda fuera, se descarta."""
+    eps = 1e-3
+    keep, dropped = [], []
+    for L in layers:
+        a, b = L["start"], L["end"]
+        why = None
+        if a < -eps or a >= duration - eps or b <= eps:
+            why = f"fuera de [0, {duration}]"
+        elif b > duration + eps:
+            if "keys" in L:
+                why = f"termina en {b}, después de {duration}"
+            else:
+                L["end"] = b = duration
+        if not why and b - a < 1 / fps - eps:
+            why = f"dura {b - a:.3f} s (menos de un cuadro de {fps} fps)"
+        if why:
+            dropped.append((L.get("id", L.get("source", L["kind"])), a, b, why))
+        else:
+            keep.append(L)
+    if dropped:
+        cuales = ", ".join(f"{i} {a}-{b}" for i, a, b, _ in dropped[:6]) + ("…" if len(dropped) > 6 else "")
+        print(f"aviso: {len(dropped)} capas descartadas ({cuales}); la primera: {dropped[0][3]}", file=sys.stderr)
+    return keep
 
 
 def check_limits(duration: float, layers: list[dict]) -> None:

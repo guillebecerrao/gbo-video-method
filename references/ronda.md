@@ -53,6 +53,12 @@ Lo que cambia poco va como still (`"still": true`) y lo que se anima como clip, 
 visible. Conviene que las props de cada capa `remotion` lleven solo lo que se ve en su ventana: la clave de caché son
 esas props, así que mover un rótulo rehace solo el clip donde está.
 
+**Fidelidad de tiempo.** Una composición que trabaja en cuadros enteros (`Sequence from`, `startFrom` de un video) coloca cada
+pieza y su fuente en cuadros redondeados, y la fuente se ve en `off + t` con `off = (round(srcFrom·fps) − round(from·fps)) / fps`,
+que se aparta de `srcFrom − from` hasta un cuadro. El traductor debe usar ese mismo `off` y esos mismos bordes de pieza al
+escribir `srcStart`, `start` y `end`; si usa los segundos sin redondear, la ronda y el render final quedan separados por
+hasta un cuadro de la composición.
+
 Una composición sin traductor no tiene ronda en vivo: se revisa con render, como siempre. Los perfiles no traen código
 de ronda: su marca, colores y nombres llegan en las props.
 
@@ -90,7 +96,7 @@ Los tiempos van en **segundos de la ronda**, es decir, de lo que se ve. Las caja
 
 | Capa | Campos | Qué hace `ronda.py` |
 |---|---|---|
-| `video` | `source`, `start`, `end`, `srcStart` (segundos de la fuente), `box`, `focus` [x,y], `fit` `cover`\|`contain`, o `crop` (px de la fuente), `keys?`, `radius?`, `opacity?`, `z` | Copia liviana de la fuente completa (H.264, alto 540, GOP 30). Con `fit`, pasa `fit` y `focus` y el motor recalcula el recorte en cada cuadro desde la caja (interpolada); sin `fit`, calcula un `crop` fijo en píxeles de la copia (compatible con el motor de la fase A). `crop` no se combina con `fit`. Entre `start` y `end`, la fuente avanza `speed` segundos por cada segundo de ronda |
+| `video` | `source`, `start`, `end`, `srcStart` (segundos de la fuente), `box`, `focus` [x,y], `fit` `cover`\|`contain`, o `crop` (px de la fuente), `keys?`, `radius?`, `opacity?`, `z` | Copia liviana de la fuente completa (H.264, alto 540, GOP 30, sin B-frames y con los pts de la fuente tal cual). Con `fit`, pasa `fit` y `focus` y el motor recalcula el recorte en cada cuadro desde la caja (interpolada); sin `fit`, calcula un `crop` fijo en píxeles de la copia (compatible con el motor de la fase A). `crop` no se combina con `fit`. Entre `start` y `end`, la fuente avanza `speed` segundos por cada segundo de ronda |
 | `image` | `id`, `path`, `start`, `end`, `box?`, `keys?`, `radius?`, `opacity?`, `z` | La guarda en la caché y la enlaza |
 | `clip` | igual que `image`, con un `.mov` ProRes 4444 o un `.webm` VP9 con alfa ya hecho | Igual |
 | `remotion` | `id`, `entry`, `composition`, `props`, `frames` [a,b] (cuadros de la composición), `still?`, `code` (carpetas extra que el entry importa), `speedup` (def. true), `start`, `end`, `box?`, `z` | Renderiza ese tramo con alfa a la escala de la ronda y lo acelera por `speed`; con `"still": true`, un PNG del cuadro `a` que va como `image`. Empaqueta el entry una sola vez por armado. La clave de caché incluye las props, los cuadros y el código |
@@ -107,6 +113,10 @@ salida y pasa `t`, `opacity`, `ease`, `fit` y `focus` tal cual.
 
 Una capa de video puede cruzar un cambio de layout mientras su fuente siga continua: así la animación queda dentro de
 una sola capa. Un cambio sin transición es un corte: dos capas.
+
+`armar` no escribe en el manifiesto una capa que dura menos de un cuadro de la ronda (`1/fps`) ni una fuera de
+`[0, duration]`: la descarta y avisa por stderr (una sin claves que se pasa un poco del final se recorta a `duration`). Con
+`words`, una línea que queda sin tiempo porque otro hablante empieza en el mismo instante tampoco se dibuja.
 
 La salida es `manifest.json` con el contrato de Frameback. Los medios van en `media/`, enlazados desde la caché.
 
