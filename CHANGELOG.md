@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.14.1 — 2026-12-24
+## 0.15.0 — 2026-12-24
+- Cajas animadas en la ronda (contrato de Frameback BL-169): `keys` (t relativo, box, opacity, ease con cubic-bezier),
+  `fit` cover|contain con `focus`, y `radius`, en capas video, clip e image; `ronda.py` las escala, valida los topes
+  (8 claves por capa, 20 000 en total, 4 capas animándose a la vez, transición ≥ 0,2 s) y no calcula crop con `fit`.
+  Capas `remotion` con `"still": true` (PNG) y un solo bundle de Remotion por armado.
 - `ronda.py traducir`: corre el traductor de una composición (`export function ronda(props, opciones)` junto a ella,
   con su mismo código) con el esbuild y el node de su proyecto de Remotion y escribe la escena validada.
   `references/ronda.md` § El traductor de cada composición (BL-031).
