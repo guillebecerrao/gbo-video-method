@@ -1,5 +1,11 @@
 # Changelog
 
+## Sin publicar
+- `scripts/silenciar_pistas.py`: en multipista silencia el micrófono de quien no habla (palabras + energía, −30 dB con
+  fundidos, márgenes y mínimo; `--no-silenciar`, `--excluir`) y escribe `silencios.json`; `gbo_render.py` lo declara
+  como `muted` en el `.timeline.json` (provisional). `references/estilo.md`, `frameback.md` y `orquestacion.md`:
+  anuncio en la revisión, «no silenciar» y QA con las pistas originales (BL-024).
+
 ## 0.11.0 — 2026-12-24
 Guías por formato, reglas con destino, retro comprobable, verificador de entregas, QA proporcional y dos colas de
 render (propuestas de la retro de un proyecto con 24 piezas):

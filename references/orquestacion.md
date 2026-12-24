@@ -151,7 +151,9 @@ Comprueba en el resultado, no en lo que dijo el editor:
    `<video-use>/.venv/bin/python <skill>/scripts/voice_qa.py <render> --edl edit/<pieza>/edl.json`. Con una pista por persona o
    un corte hecho con otro script, `--map` (formato en su ayuda), siempre con las grabaciones **originales**: una pista
    ya limpiada esconde lo que la limpieza borró. Un ruido fuerte del original puede aparecer como pérdida: escuchar o
-   mirar la transcripción en ese punto antes de descartarlo, y anotar por qué.
+   mirar la transcripción en ese punto antes de descartarlo, y anotar por qué. Con micrófonos silenciados
+   (`silenciar_pistas.py`), el `--map` apunta a las pistas originales, nunca a las `_silenciado.wav`: es lo que
+   garantiza que no se silenció a quien hablaba (debe dar 0 lost).
 2. **Cortes:** `cut_energy.py check`, y un cuadro a cada lado de cada corte nuevo. Sin cuadros negros ni huecos de video.
 3. **Cada comentario de la ronda y cada regla**, uno por uno, con el segundo donde se comprobó.
 4. Captions contra glosario y reglas, loudness y duración.
