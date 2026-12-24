@@ -480,6 +480,10 @@ writeFileSync(out, JSON.stringify(escena, null, 1));
 """
 
 
+# Una composición puede importar imágenes de su marca; el traductor solo calcula cajas y tiempos, así que van vacías.
+ASSET_EXT = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif")
+
+
 def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ronda", proj: Path | None = None) -> dict:
     """Empaqueta el traductor con el esbuild de su proyecto de Remotion y lo corre en node: props → escena."""
     proj = proj.resolve() if proj else project_of(module.resolve())
@@ -492,7 +496,7 @@ def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ron
     with tempfile.TemporaryDirectory() as td:
         bundle, runner = Path(td) / "traductor.mjs", Path(td) / "run.mjs"
         run([str(esbuild), str(module.resolve()), "--bundle", "--platform=node", "--format=esm", "--jsx=automatic",
-             "--log-level=warning", f"--outfile={bundle}"], cwd=proj)
+             "--log-level=warning", *(f"--loader:{x}=empty" for x in ASSET_EXT), f"--outfile={bundle}"], cwd=proj)
         runner.write_text(RUNNER)
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_name(out.name + ".tmp")
