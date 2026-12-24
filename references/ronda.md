@@ -53,6 +53,12 @@ Lo que cambia poco va como still (`"still": true`) y lo que se anima como clip, 
 visible. Conviene que las props de cada capa `remotion` lleven solo lo que se ve en su ventana: la clave de caché son
 esas props, así que mover un rótulo rehace solo el clip donde está.
 
+**Fidelidad de tiempo.** Una composición que trabaja en cuadros enteros (`Sequence from`, `startFrom` de un video) coloca cada
+pieza y su fuente en cuadros redondeados, y la fuente se ve en `off + t` con `off = (round(srcFrom·fps) − round(from·fps)) / fps`,
+que se aparta de `srcFrom − from` hasta un cuadro. El traductor debe usar ese mismo `off` y esos mismos bordes de pieza al
+escribir `srcStart`, `start` y `end`; si usa los segundos sin redondear, la ronda y el render final quedan separados por
+hasta un cuadro de la composición.
+
 Una composición sin traductor no tiene ronda en vivo: se revisa con render, como siempre. Los perfiles no traen código
 de ronda: su marca, colores y nombres llegan en las props.
 
@@ -90,7 +96,7 @@ Los tiempos van en **segundos de la ronda**, es decir, de lo que se ve. Las caja
 
 | Capa | Campos | Qué hace `ronda.py` |
 |---|---|---|
-| `video` | `source`, `start`, `end`, `srcStart` (segundos de la fuente), `box`, `focus` [x,y], `fit` `cover`\|`contain`, o `crop` (px de la fuente), `keys?`, `radius?`, `opacity?`, `z` | Copia liviana de la fuente completa (H.264, alto 540, GOP 30). Con `fit`, pasa `fit` y `focus` y el motor recalcula el recorte en cada cuadro desde la caja (interpolada); sin `fit`, calcula un `crop` fijo en píxeles de la copia (compatible con el motor de la fase A). `crop` no se combina con `fit`. Entre `start` y `end`, la fuente avanza `speed` segundos por cada segundo de ronda |
+| `video` | `source`, `start`, `end`, `srcStart` (segundos de la fuente), `box`, `focus` [x,y], `fit` `cover`\|`contain`, o `crop` (px de la fuente), `keys?`, `radius?`, `opacity?`, `z` | Copia liviana de la fuente completa (H.264, alto 540, GOP 30, sin B-frames y con los pts de la fuente tal cual). Con `fit`, pasa `fit` y `focus` y el motor recalcula el recorte en cada cuadro desde la caja (interpolada); sin `fit`, calcula un `crop` fijo en píxeles de la copia (compatible con el motor de la fase A). `crop` no se combina con `fit`. Entre `start` y `end`, la fuente avanza `speed` segundos por cada segundo de ronda |
 | `image` | `id`, `path`, `start`, `end`, `box?`, `keys?`, `radius?`, `opacity?`, `z` | La guarda en la caché y la enlaza |
 | `clip` | igual que `image`, con un `.mov` ProRes 4444 o un `.webm` VP9 con alfa ya hecho | Igual |
 | `remotion` | `id`, `entry`, `composition`, `props`, `frames` [a,b] (cuadros de la composición), `still?`, `code` (carpetas extra que el entry importa), `speedup` (def. true), `start`, `end`, `box?`, `z` | Renderiza ese tramo con alfa a la escala de la ronda y lo acelera por `speed`; con `"still": true`, un PNG del cuadro `a` que va como `image`. Empaqueta el entry una sola vez por armado. La clave de caché incluye las props, los cuadros y el código |
@@ -108,7 +114,70 @@ salida y pasa `t`, `opacity`, `ease`, `fit` y `focus` tal cual.
 Una capa de video puede cruzar un cambio de layout mientras su fuente siga continua: así la animación queda dentro de
 una sola capa. Un cambio sin transición es un corte: dos capas.
 
+`armar` no escribe en el manifiesto una capa que dura menos de un cuadro de la ronda (`1/fps`) ni una fuera de
+`[0, duration]`: la descarta y avisa por stderr (una sin claves que se pasa un poco del final se recorta a `duration`). Con
+`words`, una línea que queda sin tiempo porque otro hablante empieza en el mismo instante tampoco se dibuja.
+
 La salida es `manifest.json` con el contrato de Frameback. Los medios van en `media/`, enlazados desde la caché.
+
+## Traductores incluidos
+
+La skill trae el traductor de cada composición pública de `remotion/` con video y tiempo. Todos usan la misma ronda de
+dos pasos (`traducir` → `armar`), reciben las props que ya usa el render final y comparten `remotion/src/ronda-comun.ts`
+(mapa de tiempos, resolución de fuentes, ventanas de gráficos, subtítulos).
+
+| Composición | Traductor | Salida de `armar` sin `--size` |
+|---|---|---|
+| `GboLongform` | `remotion/src/long/ronda.ts` | 1440x810 |
+| `GboReel` | `remotion/src/reel/ronda.ts` | 576x1024 |
+| `GboVertical` | `remotion/src/ronda-vertical.ts` | 576x1024 |
+| `GboMontage` | `remotion/src/reel/ronda-montage.ts` | 576x1024 |
+
+Los `Still` (`GboThumb`, `GboCover*`) no tienen ronda: no tienen tiempo. Sin `--size`, `armar` deriva el tamaño de
+`design`; con `--size` manda lo que pases, que debe mantener esa proporción.
+
+```bash
+python3 scripts/ronda.py traducir remotion/src/long/ronda.ts props.json -o edit/escena.json \
+  --opciones '{"public": "/ruta/al/public", "audio": {"path": "/ruta/mezcla.wav"}}'
+python3 scripts/ronda.py revisar edit/escena.json
+~/Developer/video-use/.venv/bin/python scripts/ronda.py armar edit/escena.json -o entregas/<pieza>/<…>_v01.round
+```
+
+**La prop `ronda`.** Lo que tiene diseño no se copia: cada composición tiene una prop opcional `ronda` que le pide solo una
+parte (`"graficos"`: sin video ni captions y con fondo transparente; `"pildora"` / `"topic"`: la píldora persistente;
+`"fin"`: la tarjeta final, que va sobre los subtítulos). Sin la prop, la composición se renderiza idéntica a antes (0 píxeles
+distintos en los stills de comparación). Los clips de gráficos se piden solo en las ventanas con algo visible, unidas si
+están a menos de `unir` segundos (def. 1), y sus props llevan solo lo que se ve en la ventana. Lo que pasa mucho tiempo
+quieto (píldora de capítulo, píldora de tema) va como still.
+
+**Opciones** (todas opcionales, en `--opciones`):
+
+| Opción | Qué hace |
+|---|---|
+| `desde`, `hasta` | tramo de las props (s) que entra en la ronda; el 0 de la ronda es `desde` |
+| `speed` | aceleración posterior al render (def. 1) |
+| `fuentes` | mapa prefijo (o nombre exacto) → carpeta (o archivo) local para los `video` de las props; sin coincidencia, una ruta relativa se busca en `public` y una absoluta va tal cual |
+| `public` | el `--public-dir` con el que se renderiza |
+| `audio` | `{"path", "start"?}` mezcla ya hecha (`start` = segundo del archivo que corresponde al 0 de las props) o `false`. Sin esto, `GboVertical` y `GboMontage` usan el audio de su video; `GboLongform` y `GboReel` lo silencian y la ronda sale muda, con aviso en `notas` |
+| `subs` | `false` quita los subtítulos |
+| `tipografia` | `.ttf` de los subtítulos (Pillow lo necesita), o mapa peso → ruta (`{"700": …, "800": …}`). Def.: `<proyecto>/fonts/<Familia>-<peso>.ttf` |
+| `unir` | ventana mínima entre clips de gráficos, en s de props (def. 1) |
+| `zooms` | solo `GboMontage`: `false` deja el video fijo, sin punch-zoom |
+
+**Cómo se traduce cada cosa.**
+
+- *Video.* `GboLongform` y `GboReel`: una capa a pantalla completa con `fit: cover`. `GboVertical`: el split screen
+  (ventana de alto 1920 − 960·k con el cuadro subido 80·k) es `fit: cover` con foco `[0.5, 80/960]` en una caja que baja y
+  sube con `keys` y la curva cúbica de la composición. `GboMontage`: cada punch-zoom es una caja `[ox·W(1−s), oy·H(1−s), W·s,
+  H·s]` con dos claves; la caja se sale del cuadro, igual que `transform: scale` (comprobar que Frameback la acepta).
+- *Captions.* Una capa `subs` por estilo, con la tipografía, el tamaño, los colores y el radio de la composición (y el naranjo del
+  chunk del CTA en `GboVertical`/`GboMontage`). Van **fijos por línea**: se pierden el resalte de la palabra enfática, el
+  atenuado de las palabras aún no dichas, la entrada con resorte y la sombra; el vidrio de `GboLongform` (`backdrop-filter`) sale
+  como papel al 84 % sin desenfoque. En `GboVertical` los captions viajan por la costura del split: en la ronda van a y = 1340
+  fuera del split y a y = 1070 dentro. Se ocultan donde la composición los oculta (tarjetas que cubren, tarjeta final).
+- *Portada (`cover`, `coverFrames`).* No entra en la ronda: el traductor la ignora y la ronda empieza en el contenido. La
+  portada se pone al renderizar en alta, como siempre.
+- *Audio.* La mezcla llega hecha (ver `audio`); `desde` y `speed` mueven su inicio.
 
 ## Caché y disco
 
@@ -125,8 +194,9 @@ La salida es `manifest.json` con el contrato de Frameback. Los medios van en `me
 Por ronda: 5000 capas, 16 visibles a la vez, 16 fuentes de video a la vez, hasta 3 h, `manifest.json` de hasta 4 MiB y
 4000 archivos distintos. Claves: hasta 8 por capa y 20 000 en total, cajas de al menos 2×2 px, una transición dura al
 menos 0,2 s y por ahora se animan como máximo 4 capas a la vez (Frameback lo está midiendo). El tamaño de salida es como
-máximo 1920×1080; por defecto es 1440×810. `ronda.py revisar <escena>` cuenta capas, fuentes, claves y capas animadas a
-la vez sin armar nada.
+máximo 1920×1080. Sin `--size` sale de la proporción de `design`, en píxeles pares: lado largo de hasta 1440 en
+horizontal o cuadrado (16:9 → 1440×810) y de hasta 1024 en vertical (9:16 → 576×1024). `ronda.py revisar <escena>`
+cuenta capas, fuentes, claves y capas animadas a la vez sin armar nada.
 
 Un episodio de 48 min con subtítulos y dos cámaras ronda las 3000 capas.
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.16.0 — 2026-12-24
+- Traductores de ronda en vivo para las composiciones públicas (BL-031): `GboLongform` (`long/ronda.ts`), `GboReel`
+  (`reel/ronda.ts`), `GboVertical` (`ronda-vertical.ts`) y `GboMontage` (`reel/ronda-montage.ts`), con las piezas
+  comunes en `ronda-comun.ts`. Cada composición recibe una prop opcional `ronda` (`graficos`, `pildora`, `topic`, `fin`)
+  que dibuja solo sus gráficos sobre fondo transparente; sin ella se renderiza idéntica. `references/ronda.md` §
+  Traductores incluidos.
+- `armar` sin `--size` deriva el tamaño de `design` (16:9 → 1440x810, 9:16 → 576x1024, otras proporciones en píxeles
+  pares): los 9:16 ya no necesitan `--size`.
+- `GboReel` en ronda: la píldora de tema ya no sale dos veces (clip de gráficos y still) cuando coincide con un panel,
+  tag o hook, ni falta en tramos de un lado de 0,4 a 0,5 s.
+- Reparto por modelo: el código lo escribe el modelo rápido y el más capaz lo diseña, diagnostica y revisa (antes los
+  scripts iban completos al más capaz). `references/orquestacion.md` § Modelo de cada agente.
+
+## 0.15.1 — 2026-12-24
+- Ronda: fidelidad. Las copias livianas salen sin B-frames (`-bf 0`) y con los pts de la fuente (`-fps_mode passthrough`):
+  con B-frames el primer cuadro queda 2 pasos más tarde en el archivo y solo una lista de edición lo devuelve a su sitio.
+  `armar` descarta con aviso las capas que duran menos de un cuadro o quedan fuera de `[0, duration]`, y las líneas de
+  subtítulos que otro hablante deja sin tiempo (empiezan en el mismo instante). `references/ronda.md` § Fidelidad de tiempo.
+- `traducir` acepta composiciones que importan imágenes (png, jpg, webp, svg, gif).
+
 ## 0.15.0 — 2026-12-24
 - Cajas animadas en la ronda (contrato de Frameback BL-169): `keys` (t relativo, box, opacity, ease con cubic-bezier),
   `fit` cover|contain con `focus`, y `radius`, en capas video, clip e image; `ronda.py` las escala, valida los topes

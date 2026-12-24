@@ -57,4 +57,8 @@ export type LongProps = {
   cards: Card[];
   beats: Beat[];
   lowerThirds: { name: string; title: string; from: number; to: number; side: "left" | "right" }[];
+  // Live-round hook (ronda.ts). Absent = the composition renders exactly as before.
+  //   "graficos" = only the designed graphics (beats, lower thirds, cards): no video, no captions, no chapter pill, transparent
+  //   "pildora"  = only the persistent chapter pill, transparent
+  ronda?: "graficos" | "pildora";
 };
