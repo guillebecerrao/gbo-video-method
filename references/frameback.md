@@ -150,16 +150,20 @@ Si la pieza lleva micrófonos silenciados con `silenciar_pistas.py` (`references
   basta un comentario «no silenciar» para quitarlo. Ejemplo: «Silencié el micrófono de quien no habla: Ana 4:12 en
   total, Beto 3:05; los tramos más largos, 1:27–1:56 y 2:16–2:39. Si en algún punto prefieres el sonido abierto,
   comenta "no silenciar" ahí o en general.»
-- **«No silenciar» del creador**: hasta que exista un pedido estructurado en Frameback, es texto libre en un
-  comentario. En la ronda siguiente se respeta con `--excluir START-END` (el rango del comentario, pasado a tiempo de
-  la grabación) o, si es general o nombra a una persona, con `--no-silenciar <speaker>`. Se anota en `edit/reglas.md`
-  de la pieza para que no vuelva.
+- **«No silenciar» del creador**: llega como comentario del dueño con `request: {kind: "unmute", scope: "piece" |
+  "range", start?, end?}` (en `list --json`, `watch --json` y MCP; un revisor con enlace no puede crearlo). Con
+  `scope: "range"` se respeta con `--excluir START-END` (el rango, pasado de tiempo del entregable a tiempo de la
+  grabación); con `"piece"`, sin silenciar a nadie o, si el texto nombra a una persona, con `--no-silenciar <speaker>`.
+  Se cierra como cualquier pedido (`update --status applied`) al entregar la ronda que lo aplica, y se anota en
+  `edit/reglas.md` de la pieza para que no vuelva. Con una versión de Frameback que aún no lo trae, el mismo pedido
+  llega como texto libre y se trata igual.
 - **Timeline:** con `"silencios": "<ruta a silencios.json>"` en el EDL, `gbo_render.py` declara en el
   `.timeline.json` el campo `muted: [{speaker, start, end}]` en tiempo del archivo; con otro corte,
-  `silenciar_pistas.py timeline <silencios.json> <video>.timeline.json --edl|--map …`. Es aditivo y **provisional**:
-  Frameback lo aprobó pero aún no lo instala ni confirma la forma final, así que hoy no lo muestra y solo respalda el
-  anuncio; el campo puede cambiar. `speaker` debe ser el id de hablante del proyecto (`multicam.speakers[].id`, el mismo
-  de `meta.speaker`): nombrar las pistas con ese id (`silenciar <id>=<pista>`).
+  `silenciar_pistas.py timeline <silencios.json> <video>.timeline.json --edl|--map …`. Es contrato de Frameback
+  (PROTOCOL, BL-163): `speaker` = `multicam.speakers[].id` (el mismo de `meta.speaker`: nombrar las pistas con ese id,
+  `silenciar <id>=<pista>`), tiempos en segundos del entregable, hasta 2000 tramos; las entradas inválidas se
+  descartan con aviso. El script avisa si un `speaker` no calza con los ids y recorta a 2000 dejando los más largos.
+  Una versión de Frameback que aún no lo instala lo ignora: el anuncio sigue siendo obligatorio.
 
 ## Guion en Frameback (`<stem>.script.json`)
 
