@@ -1,6 +1,7 @@
 # Changelog
 
 ## Sin publicar
+- `scripts/riverside_pantalla.py` y `SKILL.md` § Riverside: detecta si la pantalla compartida (sin audio) viene con padding (offset 0 y tramos con blackdetect) o sin él (offset propuesto por imagen con confianza, o pedirlo al creador); trabajar por tiempo si las cámaras van a otro fps (BL-027).
 - `SKILL.md`, `templates/perfil.md`: guías por formato en `<perfil>/formatos/<tipo>.md` o `<perfil>/formatos/<tipo>/`,
   elegidas por el campo opcional `formato` de `proyecto.json` (o preguntado una vez) y leídas antes de la fase 3 (BL-018).
 - `SKILL.md` § Cómo evolucionan las reglas, `templates/reglas.md`, `references/orquestacion.md`: cada regla tiene destino
