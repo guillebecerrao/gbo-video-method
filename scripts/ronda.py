@@ -5,7 +5,7 @@ Una ronda es un manifiesto que Frameback compone en el Mac mientras el creador m
 qué caja, qué imagen o clip con alfa encima, y la mezcla. Mover un corte o un gráfico es reescribir el manifiesto
 (segundos), no renderizar. El render en alta se hace una sola vez, al aprobar, desde los mismos datos.
 
-La skill no sabe de composiciones: el adaptador de cada formato traduce sus props a una **escena** neutra
+La skill no sabe de composiciones: el traductor de cada composición convierte sus props a una **escena** neutra
 (references/ronda.md) y este script hace lo pesado una sola vez, con caché por contenido:
 
     python3 scripts/ronda.py armar <escena.json> -o <carpeta_ronda> [--size 1440x810] [--cache DIR]
@@ -13,6 +13,9 @@ La skill no sabe de composiciones: el adaptador de cada formato traduce sus prop
         y manifest.json; lo ya hecho se reutiliza, así que una ronda nueva tarda segundos salvo lo que cambió
     python3 scripts/ronda.py revisar <escena.json>
         solo valida la escena y dice cuántas capas y fuentes simultáneas tendría
+    python3 scripts/ronda.py traducir <traductor.ts> <props.json> -o <escena.json> [--opciones '{"desde": 60}']
+        corre la traducción de una composición (`export function ronda(props, opciones)` junto a ella, con el mismo
+        código que calcula sus cajas) y escribe la escena; esbuild y node del proyecto de Remotion, nada más
 
 Requiere ffmpeg/ffprobe; Pillow para subtítulos; npx remotion para capas `remotion`.
 """
@@ -364,6 +367,36 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
     return man
 
 
+RUNNER = """import { readFileSync, writeFileSync } from "node:fs";
+const [mod, propsPath, optsJson, out, name] = process.argv.slice(2);
+const m = await import(mod);
+if (typeof m[name] !== "function") { console.error(`el traductor no exporta la función ${name}`); process.exit(3); }
+const escena = await m[name](JSON.parse(readFileSync(propsPath, "utf8")), JSON.parse(optsJson));
+writeFileSync(out, JSON.stringify(escena, null, 1));
+"""
+
+
+def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ronda", proj: Path | None = None) -> dict:
+    """Empaqueta el traductor con el esbuild de su proyecto de Remotion y lo corre en node: props → escena."""
+    proj = proj.resolve() if proj else project_of(module.resolve())
+    esbuild = proj / "node_modules" / ".bin" / "esbuild"
+    if not esbuild.exists():
+        raise EscenaError(f"no encuentro {esbuild} (npm install en {proj})")
+    node = shutil.which("node")
+    if not node:
+        raise EscenaError("hace falta node")
+    with tempfile.TemporaryDirectory() as td:
+        bundle, runner = Path(td) / "traductor.mjs", Path(td) / "run.mjs"
+        run([str(esbuild), str(module.resolve()), "--bundle", "--platform=node", "--format=esm", "--jsx=automatic",
+             "--log-level=warning", f"--outfile={bundle}"], cwd=proj)
+        runner.write_text(RUNNER)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.name + ".tmp")
+        run([node, str(runner), bundle.as_uri(), str(props.resolve()), json.dumps(opts), str(tmp), name])
+        os.replace(tmp, out)
+    return json.loads(out.read_text())
+
+
 def check_limits(duration: float, layers: list[dict]) -> None:
     if duration > MAX_DURATION:
         raise EscenaError(f"{duration} s: Frameback admite hasta {MAX_DURATION} s")
@@ -417,6 +450,13 @@ def main() -> int:
     a.add_argument("--cache", type=Path, help="def. <proyecto>/edit/rondas/ (el taller)")
     r = sp.add_parser("revisar", help="valida la escena sin armar nada")
     r.add_argument("escena", type=Path)
+    t = sp.add_parser("traducir", help="props de una composición → escena, con su traductor")
+    t.add_argument("traductor", type=Path, help="archivo .ts/.tsx que exporta ronda(props, opciones)")
+    t.add_argument("props", type=Path)
+    t.add_argument("-o", "--out", type=Path, required=True)
+    t.add_argument("--opciones", default="{}", help="JSON que recibe el traductor (p. ej. un tramo para probar)")
+    t.add_argument("--export", default="ronda", help="nombre de la función (def. ronda)")
+    t.add_argument("--proyecto", type=Path, help="proyecto de Remotion (def. el que contiene al traductor)")
     c = sp.add_parser("limpiar", help="borra de la caché lo que ya no usa ninguna ronda")
     c.add_argument("cache", type=Path)
     args = ap.parse_args()
@@ -425,6 +465,12 @@ def main() -> int:
         print(f"caché: {n} archivos sin ronda borrados ({b / 1048576:.0f} MiB)")
         return 0
     try:
+        if args.cmd == "traducir":
+            t = time.time()
+            translate(args.traductor, args.props, args.out, json.loads(args.opciones), args.export, args.proyecto)
+            esc = load(args.out)
+            print(f"escena: {args.out} · {len(esc.get('layers', []))} capas · {esc['duration']} s · {time.time() - t:.1f} s")
+            return 0
         esc = load(args.escena)
         if args.cmd == "revisar":
             n = sum(len(sub_lines(L)) if L["kind"] == "subs" else 1 for L in esc.get("layers", []))
@@ -447,7 +493,7 @@ def main() -> int:
         print(f"ronda: {args.out / 'manifest.json'} · {len(man['layers'])} capas · {man['duration']} s · "
               f"caché {cache.hits} reutilizados, {cache.made} nuevos · {time.time() - t:.1f} s")
         return 0
-    except (EscenaError, KeyError) as e:
+    except (EscenaError, KeyError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 

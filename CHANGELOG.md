@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1 — 2026-12-24
+- `ronda.py traducir`: corre el traductor de una composición (`export function ronda(props, opciones)` junto a ella,
+  con su mismo código) con el esbuild y el node de su proyecto de Remotion y escribe la escena validada.
+  `references/ronda.md` § El traductor de cada composición (BL-031).
+
 ## 0.14.0 — 2026-12-24
 - Ronda en vivo (BL-031; motor de Frameback BL-166/BL-169): `scripts/ronda.py` (`armar`, `revisar`, `limpiar`) arma
   `entregas/<pieza>/<…>_vNN.round/manifest.json` desde una escena neutra (video con caja y encuadre, imágenes, clips

@@ -10,15 +10,14 @@ neutro (la **escena**), `scripts/ronda.py` y el archivado de rondas en `deliver.
 
 ## Flujo
 
-1. **El adaptador del formato** traduce los props de su composición a `escena.json`. Las mismas props alimentan después
-   el render final, así que lo que se aprueba es lo que se renderiza. El adaptador es propio de cada formato (una
-   conversación con layouts de cámaras, un reel…) y vive junto a esa composición, no en la skill.
+1. **El traductor de la composición** convierte sus props en `escena.json` (`ronda.py traducir`, ver abajo). Las mismas
+   props alimentan después el render final, así que lo que se aprueba es lo que se renderiza.
 2. `python3 scripts/ronda.py armar edit/escena.json -o entregas/<pieza>/<base>_<pieza>[_<ratio>]_vNN.round`. El número
    viene de `deliver.py --next`; una ronda usa el mismo contador que los MP4.
 3. `frameback open entregas/<pieza>/<…>_vNN.round`, igual que con un MP4: la revisión queda en
    `entregas/<pieza>/review/<stem>/` y los comentarios pasan de una versión a otra. Al entregar la siguiente versión
    (ronda o MP4) se escribe `nextVideo` y `deliver.py` mueve la carpeta y su revisión juntas a `anteriores/`.
-4. Con cada ronda de comentarios: cambias las props, el adaptador vuelve a escribir la escena y armas `vNN+1`. Lo que
+4. Con cada ronda de comentarios: cambias las props, el traductor vuelve a escribir la escena y armas `vNN+1`. Lo que
    no cambió sale de la caché, así que una ronda nueva tarda segundos. Lo único que se vuelve a hacer es un clip de
    Remotion cuyas props o código cambiaron, o un subtítulo con texto nuevo.
 5. Al aprobar: render en alta desde las props, como siempre (`references/frameback.md` § Revisar en baja y aprobar en
@@ -27,6 +26,29 @@ neutro (la **escena**), `scripts/ronda.py` y el archivado de rondas en `deliver.
 Una ronda no se reescribe nunca: si ya existe la carpeta, el script se niega, porque el creador pudo haberla abierto.
 Mientras se arma, la ronda vive en `<…>.round.tmp`; Frameback no reconoce ese nombre, así que nunca ve una ronda a
 medias.
+
+## El traductor de cada composición
+
+La escena la escribe un **traductor**, uno por composición, no por perfil. Una composición es código que decide dónde
+va cada cosa, y solo ese código sabe hacerlo. Por eso el traductor vive **junto a su composición**, en el mismo proyecto
+de Remotion, y usa sus mismas funciones (p. ej. la que calcula las cajas de cada layout). Así la ronda y el render
+final no se separan nunca.
+
+```ts
+// junto a la composición, p. ej. src/conversa/ronda.ts
+import { layoutRects } from "./GboConversa";
+export function ronda(props: ConversaProps, opciones: { desde?: number; hasta?: number }) {
+  return { version: 1, duration: …, sources: …, audio: …, layers: … };   // la escena de abajo
+}
+```
+
+`python3 scripts/ronda.py traducir src/conversa/ronda.ts props.json -o edit/escena.json --opciones '{"desde": 60}'`
+lo empaqueta con el esbuild del proyecto, lo corre en node (unos 0,4 s) y valida la escena. Lo que tiene diseño
+(tarjetas, rótulos, fondo) no lo copia el traductor: lo pide como capa `remotion` de la misma composición, que lo
+genera con la marca del perfil. Solo los subtítulos van como imágenes, con la tipografía y los colores de la marca.
+
+Una composición sin traductor no tiene ronda en vivo: se revisa con render, como siempre. Los perfiles no traen código
+de ronda: su marca, colores y nombres llegan en las props.
 
 ## La escena (`escena.json`)
 
