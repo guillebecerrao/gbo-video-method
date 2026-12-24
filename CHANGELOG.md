@@ -1,6 +1,10 @@
 # Changelog
 
 ## Sin publicar
+- `scripts/silenciar_pistas.py`: en multipista silencia el micrófono de quien no habla (palabras + energía, −30 dB con
+  fundidos, márgenes y mínimo; `--no-silenciar`, `--excluir`) y escribe `silencios.json`; `gbo_render.py` lo declara
+  como `muted` en el `.timeline.json` (provisional). `references/estilo.md`, `frameback.md` y `orquestacion.md`:
+  anuncio en la revisión, «no silenciar» y QA con las pistas originales (BL-024).
 - `SKILL.md`, `templates/perfil.md`: guías por formato en `<perfil>/formatos/<tipo>.md` o `<perfil>/formatos/<tipo>/`,
   elegidas por el campo opcional `formato` de `proyecto.json` (o preguntado una vez) y leídas antes de la fase 3 (BL-018).
 - `SKILL.md` § Cómo evolucionan las reglas, `templates/reglas.md`, `references/orquestacion.md`: cada regla tiene destino

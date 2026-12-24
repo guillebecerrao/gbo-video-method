@@ -102,6 +102,17 @@ nota un recurso como recurso, sobró.
 - Limpieza por defecto: `highpass=f=90, afftdn=nr=30:nf=-50:tn=1, agate (rango 0.08),
   EQ +2 dB @ 3 kHz, compresor 2.5:1`. En el piloto subió el SNR de ~25 a ~36 dB.
 - Loudness final −14 LUFS / −1 dBTP (loudnorm de dos pasadas).
+- **Multipista (una pista por persona, p. ej. Riverside): silenciar el micrófono de quien no habla** con
+  `scripts/silenciar_pistas.py silenciar` sobre las pistas originales, con la transcripción por palabras de cada pista
+  (`--words`; sin ella decide solo por energía y lo dice). Quita el ruido que se cuela (voz del otro, respiraciones,
+  teclado) sin cortar nunca a quien habla ni las superposiciones reales (risas, «claro», interrupciones): una pista
+  queda abierta si su nivel supera el que explicaría la fuga del otro micrófono o si tiene palabras transcritas.
+  Por defecto −30 dB (no silencio total; `--silencio-total` si se pide), fundidos de 50 ms dentro del tramo
+  silenciado, 0,15 s de margen antes y 0,30 s después de la voz, y ningún silencio de menos de 0,6 s (sin bombeo).
+  Es otra cosa que la limpieza de ruido: el límite de atenuación del perfil para la limpieza (denoise) sigue valiendo
+  para la voz de cada pista. Después, `voice_qa.py --map` con las pistas **originales** sobre la mezcla procesada:
+  debe dar 0 lost. Anunciarlo en la revisión y respetar «no silenciar» (`references/frameback.md` § Silencios en
+  multipista).
 
 ## Color e imagen
 - **Primero la conversión por metadatos, después el look.** Decidir por el archivo, nunca por el
