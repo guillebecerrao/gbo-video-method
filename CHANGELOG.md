@@ -3,6 +3,8 @@
 ## 0.16.1 — 2026-12-24
 - Ronda: la caja de cada video se redondea hacia afuera al pasar al tamaño de salida. Antes `x`, `y`, ancho y alto se
   redondeaban por separado y podía asomar 1 px de la tarjeta del fondo a la derecha y abajo de las cámaras.
+- `ronda.py traducir --extras graficos.json [--extras-lienzo WxH]` suma los gráficos hechos aparte, que no están en las
+  props. Antes había que editar `escena.json` a mano. `references/ronda.md` § El traductor de cada composición.
 
 ## 0.16.0 — 2026-12-24
 - Traductores de ronda en vivo para las composiciones públicas (BL-031): `GboLongform` (`long/ronda.ts`), `GboReel`

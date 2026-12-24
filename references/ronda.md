@@ -59,6 +59,17 @@ que se aparta de `srcFrom − from` hasta un cuadro. El traductor debe usar ese 
 escribir `srcStart`, `start` y `end`; si usa los segundos sin redondear, la ronda y el render final quedan separados por
 hasta un cuadro de la composición.
 
+**Gráficos hechos aparte.** Los que no están en las props (una tarjeta renderizada sola, que en el render final se pega
+después) se suman con `--extras graficos.json`, sin editar la escena a mano:
+
+```json
+[{"id": "cta-redes", "file": "edit/graficos/cta.mov", "start": 693.1, "end": 703.4, "x": 0, "y": 0, "width": 1440, "height": 810}]
+```
+
+`start` y `end` van en segundos del video final (con la velocidad ya aplicada); una ruta relativa parte de la carpeta donde
+corres el comando. Las cajas se miden en el lienzo de `design`; si las tienes en otro tamaño, agrega `--extras-lienzo
+1440x810`. Un clip más corto que su ventana se recorta a lo que dura. El render en alta tiene que pegarlos en la misma caja.
+
 Una composición sin traductor no tiene ronda en vivo: se revisa con render, como siempre. Los perfiles no traen código
 de ronda: su marca, colores y nombres llegan en las props.
 

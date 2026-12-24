@@ -17,6 +17,8 @@ La skill no sabe de composiciones: el traductor de cada composición convierte s
         corre la traducción de una composición (`export function ronda(props, opciones)` junto a ella, con el mismo
         código que calcula sus cajas) y escribe la escena; esbuild y node del proyecto de Remotion, nada más
 
+        --extras <graficos.json>: suma gráficos hechos aparte, que no están en las props
+
 Requiere ffmpeg/ffprobe; Pillow para subtítulos; npx remotion para capas `remotion`.
 """
 from __future__ import annotations
@@ -42,6 +44,7 @@ MAX_DURATION = 3 * 3600   # s
 MAX_MANIFEST = 4 * 1024 * 1024
 MAX_FILES = 4000          # archivos distintos
 MAX_SIZE = (1920, 1080)
+EXTRAS_Z = 21   # los gráficos sumados con --extras van sobre las capas de la composición, salvo que traigan `z`
 LONG_SIDE = (1440, 1024)  # lado largo de salida por defecto: horizontal (o cuadrado), vertical
 MAX_KEYS_LAYER = 8        # claves por capa
 MAX_KEYS = 20000          # claves en total
@@ -533,6 +536,47 @@ def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ron
     return json.loads(out.read_text())
 
 
+def media_seconds(p: Path) -> float:
+    r = subprocess.run([FP, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)],
+                       capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        raise EscenaError(f"no pude medir {p}") from None
+
+
+def add_extras(scene: Path, extras: Path, canvas: tuple[int, int] | None) -> int:
+    """Suma a la escena gráficos hechos aparte, que no están en las props (los que en un render se pegan después)."""
+    esc = json.loads(scene.read_text())
+    dw, dh = esc.get("design", [1920, 1080])
+    cw, ch = canvas or (dw, dh)
+    if abs(cw / dw - ch / dh) > 0.01:
+        raise EscenaError(f"--extras-lienzo {cw}x{ch} no mantiene la proporción de design {dw}x{dh}")
+    rows = json.loads(extras.read_text())
+    if not isinstance(rows, list):
+        raise EscenaError(f"{extras}: tiene que ser una lista")
+    ids = {L.get("id") for L in esc["layers"]}
+    for g in rows:
+        faltan = [f for f in ("id", "file", "start", "end", "x", "y", "width", "height") if f not in g]
+        if faltan:
+            raise EscenaError(f"{extras}: a {g.get('id', 'un gráfico')} le falta {', '.join(faltan)}")
+        if g["id"] in ids:
+            raise EscenaError(f"{extras}: el id {g['id']} ya existe en la escena")
+        ids.add(g["id"])
+        f = Path(g["file"]).expanduser().resolve()   # una ruta relativa parte de la carpeta donde se corre el comando
+        if not f.exists():
+            raise EscenaError(f"{extras}: no existe {f}")
+        still, end = f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"), g["end"]
+        if not still and g["start"] + media_seconds(f) < end - 0.05:
+            end = round(g["start"] + media_seconds(f), 3)
+            print(f"aviso: {g['id']} dura menos que su ventana; termina en {end} s", file=sys.stderr)
+        esc["layers"].append({"kind": "image" if still else "clip", "id": g["id"], "path": str(f), "start": g["start"],
+                              "end": end, "z": g.get("z", EXTRAS_Z),
+                              "box": [g["x"] * dw / cw, g["y"] * dh / ch, g["width"] * dw / cw, g["height"] * dh / ch]})
+    scene.write_text(json.dumps(esc, ensure_ascii=False))
+    return len(rows)
+
+
 def drop_invalid(layers: list[dict], duration: float, fps: float) -> list[dict]:
     """Red de seguridad: el motor no dibuja una capa que dura menos de un cuadro ni una fuera de [0, duration].
     Una capa sin claves que se pasa del final se recorta a `duration`; con claves, o si queda fuera, se descarta."""
@@ -630,6 +674,9 @@ def main() -> int:
     t.add_argument("--opciones", default="{}", help="JSON que recibe el traductor (p. ej. un tramo para probar)")
     t.add_argument("--export", default="ronda", help="nombre de la función (def. ronda)")
     t.add_argument("--proyecto", type=Path, help="proyecto de Remotion (def. el que contiene al traductor)")
+    t.add_argument("--extras", type=Path, help="JSON con gráficos hechos aparte que se suman como capas "
+                                               "(lista de {id, file, start, end, x, y, width, height[, z]})")
+    t.add_argument("--extras-lienzo", type=parse_size, help="WxH en que están medidas sus cajas (def. design)")
     c = sp.add_parser("limpiar", help="borra de la caché lo que ya no usa ninguna ronda")
     c.add_argument("cache", type=Path)
     args = ap.parse_args()
@@ -641,6 +688,8 @@ def main() -> int:
         if args.cmd == "traducir":
             t = time.time()
             translate(args.traductor, args.props, args.out, json.loads(args.opciones), args.export, args.proyecto)
+            if args.extras:
+                print(f"extras: {add_extras(args.out, args.extras, args.extras_lienzo)} gráficos sumados")
             esc = load(args.out)
             print(f"escena: {args.out} · {len(esc.get('layers', []))} capas · {esc['duration']} s · {time.time() - t:.1f} s")
             return 0
