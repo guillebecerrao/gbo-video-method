@@ -1,6 +1,11 @@
 # Changelog
 
 ## Sin publicar
+- `SKILL.md`, `templates/perfil.md`: guías por formato en `<perfil>/formatos/<tipo>.md` o `<perfil>/formatos/<tipo>/`,
+  elegidas por el campo opcional `formato` de `proyecto.json` (o preguntado una vez) y leídas antes de la fase 3 (BL-018).
+- `SKILL.md` § Cómo evolucionan las reglas, `templates/reglas.md`, `references/orquestacion.md`: cada regla tiene destino
+  `perfil`, `formato:<tipo>` o `proyecto`; ante «guarda esto» se pregunta si no es obvio y se escribe en el momento con
+  valores exactos (BL-019, pedido de Guillermo).
 - `references/orquestacion.md` § Modelo de cada agente: con reparto, cada subagente se lanza con el modelo de su rol
   (lo procedural con el rápido, el juicio editorial con el más capaz), sube de modelo tras dos fallas de QA, el perfil
   puede cambiarlo y cada ronda anota su modelo y su QA en `estado.md` § Rondas. `SKILL.md` y `templates/perfil.md` lo
