@@ -37,6 +37,8 @@ Optional EDL keys:
     "cover_frames": 1        cover frames at the start (default 1; 0 = no cover frames, cover art only). The cover is
                              composed in the final encode, audio is delayed cover_frames/fps, the cover goes in as MP4
                              cover art (v:1 attached_pic; --no-cover-art) and the sidecars are in file time
+    "silencios": "silencios/silencios.json"   multitrack: stretches muted by silenciar_pistas.py (recording time =
+                             source time); the timeline sidecar declares them as `muted` in file time (provisional)
     caption_style.rounded: true   rounded box drawn in ASS behind each chunk (needs PIL + the caption font file,
                              GBO_CAPTION_FONT_FILE); size / y optional
 """
@@ -281,6 +283,8 @@ def shift_timeline(sidecar: dict, offset: float, n: int, cover: Path | None) -> 
                 for k in ("start", "end"):
                     if isinstance(it.get(k), (int, float)):
                         it[k] = round(it[k] + offset, 3)
+        for m in sidecar.get("muted", []):
+            m["start"], m["end"] = round(m["start"] + offset, 3), round(m["end"] + offset, 3)
         sidecar["duration"] = round(sidecar["duration"] + offset, 3)
     sidecar["coverFrames"] = n
     sidecar["cover"] = cover.stem if cover else None
@@ -578,6 +582,10 @@ def write_frameback_timeline(edl: dict, edit_dir: Path, seg_durs: list[float], o
               ("words", "Words", "segments", words_track)]
     sidecar = {"schemaVersion": 1, "video": out.name, "duration": round(sum(seg_durs), 3), "origin": "gbo-video",
                "tracks": [{"id": i, "label": l, "kind": k, "items": it} for i, l, k, it in tracks if it]}
+    if edl.get("silencios"):   # BL-024: muted mics (silenciar_pistas.py), provisional field, see its docstring
+        import silenciar_pistas  # junto a este script (scripts/ o la copia en edit/)
+        sil = json.loads((edit_dir / edl["silencios"]).read_text(encoding="utf-8"))["muted"]
+        sidecar["muted"] = silenciar_pistas.map_to_output(sil, silenciar_pistas.edl_segments(edl))
     shift_timeline(sidecar, cover_offset, cover_frames, cover)   # file time; declares coverFrames / cover
     path = out.with_suffix(".timeline.json")
     path.write_text(json.dumps(sidecar, ensure_ascii=False, indent=1))

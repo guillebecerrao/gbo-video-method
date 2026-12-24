@@ -7,6 +7,9 @@
 > Archivos del perfil (todos opcionales salvo este):
 > - `perfil.md` — este archivo
 > - `marca.md` — tokens de marca (plantilla en `references/marca.md` de la skill)
+> - `marcas/` — opcional, si produces con varias marcas: `marcas/<id>/marca.md` (+ `assets/`) por marca y
+>   `marcas/combinaciones.md` con los papeles por contexto (plantillas en `templates/marca.md` y
+>   `templates/combinaciones.md`; ver `references/marca.md` § Varias marcas). `marca.md` sigue siendo la personal
 > - `glosario.md` — términos propios que se suman al glosario base
 > - `estilo.md` — reglas que sobrescriben o amplían `references/estilo.md`
 > - `aprendizajes.md` — registro de cada video y propuestas de reglas (plantilla en `templates/aprendizajes.md`)

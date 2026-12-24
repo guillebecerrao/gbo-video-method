@@ -17,6 +17,7 @@ vive en su **perfil local**, fuera de la skill.
 | Archivo del perfil | Relación con la skill |
 |---|---|
 | `marca.md` | Reemplaza los valores de ejemplo de `references/marca.md` |
+| `marcas/<id>/marca.md`, `marcas/combinaciones.md` | Varias marcas con papel por proyecto (principal, presenta, apoyo); ver `references/marca.md` § Varias marcas. Sin `marcas/`, solo vale `marca.md` |
 | `glosario.md` | Se **suma** a `references/glosario.md` |
 | `estilo.md` | Sobrescribe o amplía reglas puntuales de `references/estilo.md` |
 | `aprendizajes.md` | Registro de cada video (fase 9) |
@@ -60,7 +61,7 @@ edición la hacen subagentes por pieza. Con una sola pieza corta, seguir el fluj
 - `references/estilo.md` — reglas estéticas: ritmo, cortes, zooms, captions, SFX, música, voz, color
 - `references/glosario.md` — corrección de términos técnicos en la transcripción
 - `references/plataformas.md` — especificaciones de salida, loudness, zonas seguras, reencuadre
-- `references/marca.md` — qué tokens de marca necesita el video y cómo sincronizarlos
+- `references/marca.md` — qué tokens de marca necesita el video, cómo sincronizarlos y cómo combinar varias marcas
 - `references/remotion.md` — plantilla `remotion/`, motion graphics, thumbnail y portada
 - `references/plan-produccion.md` — modo plan de producción (apoyo a la guionización)
 - `references/frameback.md` — revisión opcional con Frameback
@@ -68,7 +69,8 @@ edición la hacen subagentes por pieza. Con una sola pieza corta, seguir el fluj
 - `references/nombres.md` — convención de nombres de carpetas y entregables (regex comprobable)
 
 Plantillas: `templates/proyecto.json`, `templates/brief.md`, `templates/guion.md`, `templates/guion.ejemplo.json`, `templates/publicacion.md`, `templates/edl.reel.ejemplo.json`, `templates/sfx.ejemplo.json`,
-`templates/perfil.md`, `templates/aprendizajes.md`, `templates/estado-pieza.md`, `templates/reglas.md`.
+`templates/perfil.md`, `templates/aprendizajes.md`, `templates/estado-pieza.md`, `templates/reglas.md`,
+`templates/marca.md`, `templates/combinaciones.md`.
 
 ## Principios
 
@@ -105,7 +107,9 @@ Cuando el creador diga "nuevo video", "video nuevo con gbo-video" o describa una
    `created` = fecha de la carpeta, `pieces` = las piezas del brief en el orden en que se declaran, p. ej.
    `[{"id": "yt"}, {"id": "reel-1-hook"}, {"id": "reel-2-consejo"}]`, o `[{"id": "reel"}]` si es un solo reel; ids
    de `references/nombres.md`; nunca dejar los placeholders: Frameback rechaza el manifiesto; `formato` = el tipo de
-   proyecto si el perfil tiene guía para él, ver § Cargar el perfil), `brief.md`, `raw/`,
+   proyecto si el perfil tiene guía para él, ver § Cargar el perfil; `marcas` = las marcas y su papel si el perfil
+   tiene `marcas/`, propuestas desde `combinaciones.md` y confirmadas una vez, ver `references/marca.md` § Varias
+   marcas), `brief.md`, `raw/`,
    `contexto/` y `edit/`; `entregas/<pieza>/` se crea con la primera entrega de cada pieza. Si después aparece una
    pieza nueva, agregarla a `pieces` en su lugar (`deliver.py` avisa si falta; no la escribe).
    Ver **Estructura de carpeta por video**. No crear `guion.md` hasta que el brief esté aprobado.
@@ -126,7 +130,7 @@ Si llega material ya grabado sin brief: crear la carpeta igual, pedir que deje l
 | 4. Transcripción | Whisper large-v3-turbo local (mlx-whisper, idioma forzado, glosario como `--prompt`), timestamps por palabra; luego pasada de corrección con el glosario (corrige texto, nunca timestamps) | transcript + `edit/correcciones.md` | ⏸ El creador revisa correcciones |
 | 5. Estrategia de corte | Comparar guion vs. transcript (o guion reverso); elegir tomas; proponer corte con timestamps | `edit/estrategia.md` | ⏸ El creador aprueba |
 | 6. Corte y pulido | video-use + ffmpeg según `references/estilo.md` | preview `entregas/<pieza>/<topico>_<situacion>_<pieza>_<ratio>_vNN.mp4` | ⏸ El creador revisa preview |
-| 7. Motion (opcional) | Sincronizar marca (`references/marca.md`), luego Remotion: captions, títulos, lower thirds, paneles | composición | ⏸ |
+| 7. Motion (opcional) | Sincronizar marca (`references/marca.md`; con `marcas` en `proyecto.json`, la principal da el tema y las demás entran según su papel), luego Remotion: captions, títulos, lower thirds, paneles | composición | ⏸ |
 | 8. Render y QA | Checklist QA (abajo) + `references/plataformas.md`; si existe `edit/guion.json`, el render deja `<salida>.script.json` para Frameback; con `cover` en el EDL (o `--cover`), el video abre con la portada elegida y la lleva como cover art (`references/frameback.md` § Portada en el video) | `entregas/<pieza>/<topico>_<situacion>_<pieza>_<ratio>_vNN.mp4` (ver Versionado) | ⏸ |
 | 8.5 Publicación | Textos por plataforma desde `templates/publicacion.md`, basados en el corte final; thumbnail/portada según `references/remotion.md` | `publicacion.md` + thumbnail/portada en `entregas/<pieza>/` (generadores en `edit/`) | ⏸ El creador aprueba textos y thumbnail |
 | 9. Retro | Qué funcionó, qué corrigió el creador. Correr `scripts/extraer_comentarios.py <proyecto> -o edit/retro/comentarios.md`: lista todo lo que escribió (también en `anteriores/`) y marca lo que pidió guardar; cada marcado termina con destino (perfil, `formato:<tipo>` o proyecto) o descartado con su razón | entrada en `<perfil>/aprendizajes.md` | El creador aprueba cambios de reglas |
@@ -206,6 +210,20 @@ Lo que el agente no detecta aquí lo descubre el creador en la versión 3. Por c
 - **Audio**: canales, lavalier vs. cámara, viento (adelanta la transcripción; ver § Ritmo y cortes).
 - Tomas sin voz (B-roll): no transcribir, o descartar su transcript (Whisper alucina frases de cierre).
 
+## Riverside (ingesta de grabaciones remotas)
+
+- **Archivos**: por participante, una cámara cruda (`raw-video-cfr`, puede venir en varios segmentos si se cortó la
+  conexión) y su pista de audio; más una mezcla `riverside_edit_*` (todos, con la pantalla si se compartió). Cada
+  cámara es una pista propia: el audio por participante manda en la transcripción y el corte.
+- **Pantallas compartidas (`screenshare`) no traen audio**: no se alinean por sonido.
+- **Con padding** (opción al descargar): dura lo que la sesión, empieza en t=0 y es negro mientras nadie comparte →
+  offset 0 y los tramos activos salen con `blackdetect`. **Sin padding** empieza al compartir: el offset sale de la
+  imagen (cambios de cuadro contra la mezcla) o se le pide al creador el minuto en que empezó.
+- `python edit/riverside_pantalla.py <pantalla> <mezcla|cámara completa> [--json out.json]` decide cuál de los dos
+  casos es y entrega `padding`, `offset`, `confidence` y `spans`; con confianza `baja` no se usa el offset.
+- **Cadencia**: si las cámaras van a otra cadencia que el reloj del largo (p. ej. 25 fps contra 24), se trabaja por
+  tiempo (segundos), nunca por número de cuadro; el fps de salida se fija en el EDL (ver checklist de ingesta).
+
 ## Versionado de entregables
 
 Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtube.v1.mp4` creyendo que era el más nuevo, cuando la corrección estaba en `final_youtube.mp4`).
@@ -241,7 +259,7 @@ Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtu
 - **video-use + ffmpeg**: corte, limpieza de muletillas, silencios, color, loudness, subtítulos quemados. Transcripción local con `helpers/transcribe_local.py` (sin servicios pagados).
 - **ffmpeg con libass/drawtext**: requerido. En macOS, Homebrew `ffmpeg-full` (keg-only); los scripts lo agregan al PATH solos (`GBO_FFMPEG_DIR` para otra ruta).
 - **Whisper large-v3-turbo** (mlx-whisper): transcripción local con idioma forzado. Parakeet v3 se probó y derivaba a inglés en español con términos técnicos. Igual falla en términos técnicos → glosario.
-- **Scripts** (`scripts/`, copiar a `edit/` de cada proyecto; **antes de cada render, volver a copiarlos si los de la skill son más nuevos** (`cmp`/fecha), porque una copia vieja en `edit/` renderiza con reglas viejas, por ejemplo sin el ratio en el nombre): `gbo_render.py` (corte con punch-in, velocidad y silencio por tramo, conversión de color + grade + espejo, limpieza de voz, B-roll y tarjetas anclados al tiempo de la fuente, captions con caja redondeada, desde un `edl.json`; deja un `.timeline.json` para Frameback), `make_audio.py` (música y SFX sintetizados), `mix_audio.py` (ducking + loudnorm, con música sintetizada o una pista con licencia desde un offset y fade propio), `cut_energy.py` (aire de cada corte medido por energía e islas de voz; correrlo antes de cada preview), `rechunk.py` (re-segmentar los captions por frases antes de Remotion), `reel_render.py` (reel de montaje guiado por la música: segmentos a beats, drop/stop/outro, captions por energía, render con `GboMontage` o captions quemados), `sfx_track.py` (pista de SFX anclada a los tiempos de los props de Remotion), `script_sidecar.py` (guion para Frameback: `<salida>.script.json` desde `edit/guion.json`; lo llaman los dos renders, `--no-script` lo desactiva), `pedidos.py` (pedidos de `contexto/pedidos/`: listar, `pick`/`done`/`decline`; se corre desde la skill), `watch_reviews.py` (una sola vigilancia para las revisiones de todas las piezas), `render_lock.py` (cola: un render pesado a la vez), `voice_qa.py` (voz del render contra la grabación original: palabras perdidas o cortadas; estos tres se corren desde la skill) y `deliver.py` (al entregar vNN+1, archiva vNN con sus sidecars y su revisión en `entregas/<pieza>/anteriores/`; solo stdlib).
+- **Scripts** (`scripts/`, copiar a `edit/` de cada proyecto; **antes de cada render, volver a copiarlos si los de la skill son más nuevos** (`cmp`/fecha), porque una copia vieja en `edit/` renderiza con reglas viejas, por ejemplo sin el ratio en el nombre): `gbo_render.py` (corte con punch-in, velocidad y silencio por tramo, conversión de color + grade + espejo, limpieza de voz, B-roll y tarjetas anclados al tiempo de la fuente, captions con caja redondeada, desde un `edl.json`; deja un `.timeline.json` para Frameback), `make_audio.py` (música y SFX sintetizados), `mix_audio.py` (ducking + loudnorm, con música sintetizada o una pista con licencia desde un offset y fade propio), `cut_energy.py` (aire de cada corte medido por energía e islas de voz; correrlo antes de cada preview), `rechunk.py` (re-segmentar los captions por frases antes de Remotion), `reel_render.py` (reel de montaje guiado por la música: segmentos a beats, drop/stop/outro, captions por energía, render con `GboMontage` o captions quemados), `sfx_track.py` (pista de SFX anclada a los tiempos de los props de Remotion), `riverside_pantalla.py` (pantalla de Riverside: padding, offset y tramos; ver § Riverside), `script_sidecar.py` (guion para Frameback: `<salida>.script.json` desde `edit/guion.json`; lo llaman los dos renders, `--no-script` lo desactiva), `pedidos.py` (pedidos de `contexto/pedidos/`: listar, `pick`/`done`/`decline`; se corre desde la skill), `watch_reviews.py` (una sola vigilancia para las revisiones de todas las piezas), `render_lock.py` (cola: un render pesado a la vez), `voice_qa.py` (voz del render contra la grabación original: palabras perdidas o cortadas; estos tres se corren desde la skill), `silenciar_pistas.py` (multipista: silencia el micrófono de quien no habla por palabras y energía, y deja `silencios.json` para el anuncio y el timeline) y `deliver.py` (al entregar vNN+1, archiva vNN con sus sidecars y su revisión en `entregas/<pieza>/anteriores/`; solo stdlib).
 - **Remotion**: motion graphics, captions animados, tarjetas de título, thumbnail. Se compone sobre el corte ya hecho, no lo reemplaza.
 - **Frameback** (opcional): revisión anclada a cuadros, regiones y entidades del timeline, con feedback incremental: cada comentario se atiende al llegar (subagentes adelantan lo que haya que producir) y «Procesar» solo integra y renderiza. Ver `references/frameback.md`. Si no está instalado, los checkpoints funcionan igual por chat.
 - **Teleprompter** (opcional): [teleprompter.guillebecerrao.cl](https://teleprompter.guillebecerrao.cl/), web, sin instalación; editor en el computador y proyección en un iPad, sincronizados por sesión con código y clave. Al aprobar el guion (fase 1), ofrecer una versión limpia para pegar: solo el texto hablado, sin marcadores de edición ni tabla de tomas.

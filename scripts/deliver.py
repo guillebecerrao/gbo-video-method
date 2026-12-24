@@ -343,6 +343,43 @@ def check_manifest(manifest: Path, data: dict) -> None:
     if problems:
         warn(f"{manifest.name} no pasa la validación de Frameback ({'; '.join(problems)}); corrígelo (fecha de la "
              "carpeta, <topico>_<situacion>, ids de pieza de references/nombres.md)")
+    check_brands(manifest, data)
+
+
+BRAND_ROLES = ("principal", "presenta", "apoyo")
+BRAND_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def check_brands(manifest: Path, data: dict) -> None:
+    """Warn (never fix, never fail) about `marcas` (references/marca.md § Varias marcas): exactly one `principal`,
+    known roles, `persona` only in `apoyo`, unique kebab-case ids. Frameback only warns; the skill validates."""
+    if "marcas" not in data:
+        return
+    brands = data["marcas"]
+    if not isinstance(brands, list) or not all(isinstance(b, dict) for b in brands):
+        warn(f'{manifest.name}: `marcas` debe ser una lista [{{"id": …, "papel": …}}]')
+        return
+    problems = []
+    roles = [b.get("papel") for b in brands]
+    if roles.count("principal") != 1:
+        problems.append(f"tiene {roles.count('principal')} marcas `principal` (debe haber exactamente una)")
+    if roles.count("presenta") > 1:
+        problems.append(f"tiene {roles.count('presenta')} marcas `presenta` (cero o una)")
+    unknown = [r for r in roles if r not in BRAND_ROLES]
+    if unknown:
+        problems.append(f"papel desconocido {unknown!r} ({'|'.join(BRAND_ROLES)})")
+    stray = [b.get("id") for b in brands if "persona" in b and b.get("papel") != "apoyo"]
+    if stray:
+        problems.append(f"`persona` fuera de `apoyo` en {stray!r}")
+    ids = [b.get("id") for b in brands]
+    bad = [i for i in ids if not isinstance(i, str) or not BRAND_ID_RE.match(i)]
+    if bad:
+        problems.append(f"id inválido {bad!r} (kebab-case, p. ej. programa-x)")
+    dup = sorted({i for i in ids if isinstance(i, str) and ids.count(i) > 1})
+    if dup:
+        problems.append(f"ids repetidos {dup!r}")
+    if problems:
+        warn(f"{manifest.name}: `marcas` {'; '.join(problems)}; corrígelo (references/marca.md § Varias marcas)")
 
 
 def read_manifest(project: Path) -> tuple[Path | None, dict]:

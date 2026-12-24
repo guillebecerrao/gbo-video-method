@@ -142,6 +142,25 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   se bloqueó por error, el creador puede pulsar **Reopen review** en el panel de comentarios.
 
 
+## Silencios en multipista (`muted`)
+
+Si la pieza lleva micrófonos silenciados con `silenciar_pistas.py` (`references/estilo.md` § Voz):
+- **Anunciarlo al entregar**, en un mensaje general: `frameback reply <dir> --general "…"` con el total silenciado
+  por persona y los tramos más largos (el resumen que imprime el script; en tiempo del video si se mapearon), y que
+  basta un comentario «no silenciar» para quitarlo. Ejemplo: «Silencié el micrófono de quien no habla: Ana 4:12 en
+  total, Beto 3:05; los tramos más largos, 1:27–1:56 y 2:16–2:39. Si en algún punto prefieres el sonido abierto,
+  comenta "no silenciar" ahí o en general.»
+- **«No silenciar» del creador**: hasta que exista un pedido estructurado en Frameback, es texto libre en un
+  comentario. En la ronda siguiente se respeta con `--excluir START-END` (el rango del comentario, pasado a tiempo de
+  la grabación) o, si es general o nombra a una persona, con `--no-silenciar <speaker>`. Se anota en `edit/reglas.md`
+  de la pieza para que no vuelva.
+- **Timeline:** con `"silencios": "<ruta a silencios.json>"` en el EDL, `gbo_render.py` declara en el
+  `.timeline.json` el campo `muted: [{speaker, start, end}]` en tiempo del archivo; con otro corte,
+  `silenciar_pistas.py timeline <silencios.json> <video>.timeline.json --edl|--map …`. Es aditivo y **provisional**:
+  Frameback lo aprobó pero aún no lo instala ni confirma la forma final, así que hoy no lo muestra y solo respalda el
+  anuncio; el campo puede cambiar. `speaker` debe ser el id de hablante del proyecto (`multicam.speakers[].id`, el mismo
+  de `meta.speaker`): nombrar las pistas con ese id (`silenciar <id>=<pista>`).
+
 ## Guion en Frameback (`<stem>.script.json`)
 
 Frameback muestra el **guion del productor** junto al video (secciones, propósito, texto, directrices, decisiones,
