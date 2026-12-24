@@ -5,6 +5,9 @@
   fundidos, márgenes y mínimo; `--no-silenciar`, `--excluir`) y escribe `silencios.json`; `gbo_render.py` lo declara
   como `muted` en el `.timeline.json` (provisional). `references/estilo.md`, `frameback.md` y `orquestacion.md`:
   anuncio en la revisión, «no silenciar» y QA con las pistas originales (BL-024).
+- `scripts/riverside_pantalla.py` y `SKILL.md` § Riverside: detecta si la pantalla compartida (sin audio) viene con
+  padding (offset 0 y tramos con blackdetect) o sin él (offset propuesto por imagen con confianza, o pedirlo al
+  creador); trabajar por tiempo si las cámaras van a otro fps (BL-027).
 
 ## 0.11.0 — 2026-12-24
 Guías por formato, reglas con destino, retro comprobable, verificador de entregas, QA proporcional y dos colas de

@@ -157,8 +157,9 @@ Si la pieza lleva micrófonos silenciados con `silenciar_pistas.py` (`references
 - **Timeline:** con `"silencios": "<ruta a silencios.json>"` en el EDL, `gbo_render.py` declara en el
   `.timeline.json` el campo `muted: [{speaker, start, end}]` en tiempo del archivo; con otro corte,
   `silenciar_pistas.py timeline <silencios.json> <video>.timeline.json --edl|--map …`. Es aditivo y **provisional**:
-  Frameback aún no tiene contrato para `muted` (está como propuesta de su lado), así que hoy no lo muestra y solo
-  respalda el anuncio; el campo puede cambiar.
+  Frameback lo aprobó pero aún no lo instala ni confirma la forma final, así que hoy no lo muestra y solo respalda el
+  anuncio; el campo puede cambiar. `speaker` debe ser el id de hablante del proyecto (`multicam.speakers[].id`, el mismo
+  de `meta.speaker`): nombrar las pistas con ese id (`silenciar <id>=<pista>`).
 
 ## Guion en Frameback (`<stem>.script.json`)
 
