@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.0 — 2026-12-24
+Guías por formato, reglas con destino, retro comprobable, verificador de entregas, QA proporcional y dos colas de
+render (propuestas de la retro de un proyecto con 24 piezas):
+
+- `SKILL.md`, `templates/perfil.md`: guías por formato en `<perfil>/formatos/<tipo>.md` o `<perfil>/formatos/<tipo>/`,
+  elegidas por el campo opcional `formato` de `proyecto.json` (o preguntado una vez) y leídas antes de la fase 3 (BL-018).
+- `SKILL.md` § Cómo evolucionan las reglas, `templates/reglas.md`, `references/orquestacion.md`: cada regla tiene destino
+  `perfil`, `formato:<tipo>` o `proyecto`; ante «guarda esto» se pregunta si no es obvio y se escribe en el momento con
+  valores exactos (BL-019, pedido de Guillermo).
+- `scripts/extraer_comentarios.py` (retro de la fase 9: reúne lo que el creador escribió en todas las revisiones, con
+  `anteriores/`, y marca lo que pidió guardar) y `scripts/verificar_entrega.py` (antes de entregar: portada declarada
+  contra el primer cuadro, tiempos de los sidecars y comentarios sin cerrar; con fallas no se entrega). `SKILL.md`,
+  `references/frameback.md` y `references/orquestacion.md` los usan (BL-020, BL-026).
+- `references/orquestacion.md` § QA antes de entregar: tabla de qué se comprueba según lo que cambió en la ronda, y
+  `voice_qa.py --only <inicio>-<fin>` para limitar el informe de voz a un tramo (BL-021). `scripts/render_lock.py`:
+  `--cola largo|corto` (por defecto corto), un lock por cola para que un reel no espere detrás del largo; uso anterior
+  compatible (BL-022).
+
 ## 0.10.0 — 2026-12-24
 Modelo por rol al repartir entre agentes, finales reabiertas y textos editados por el creador (Frameback posterior a 0.2.0):
 

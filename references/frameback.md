@@ -67,7 +67,10 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   Comentario editado (`revision` > `seenRevision`) → re-planificar (y cancelar el subagente si quedó obsoleto);
   comentario borrado → deshacer lo preparado. Las decisiones de juicio editorial siguen la regla de **Modelo por fase**.
 - **Al pulsar "Procesar" (`review.submitted`) — el botón del creador gatilla el entregable:** solo se integra lo ya
-  preparado; nada se empieza de cero aquí. Esperar a los subagentes que sigan corriendo, `frameback review <dir>
+  preparado; nada se empieza de cero aquí. Antes de entregar, con el render ya hecho y los comentarios marcados:
+  `python3 scripts/verificar_entrega.py <proyecto> <pieza> --archivo <render> [--edl edit/<pieza>/edl.json]` (portada
+  declarada contra el primer cuadro, tiempos de los sidecars, comentarios sin cerrar, informativos incluidos); **con
+  fallas (exit 1) no se entrega**. Esperar a los subagentes que sigan corriendo, `frameback review <dir>
   --state processing`; promover `edl.next.json` → `edl.json` (con los assets de `edit/staging/`) y renderizar **una
   sola vez** la versión siguiente según
   **Versionado de entregables** (`-o entregas/<pieza>/<video>_v<NN+1>.mp4`, el nombre que da `deliver.py --next`; el
@@ -129,8 +132,10 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
     entregar, aunque ya hubiera pulsado «Procesar»: cancelar los subagentes y el render propios de esa ronda y
     descartar su staging (`edl.next.json` vuelve a ser copia de `edl.json`). Sus comentarios abiertos se conservan y
     pueden seguir saliendo en `list --needs-work`, pero **no son trabajo** salvo que la reabra: no aplicarlos ni cerrarlos.
-- **Retro (fase 9):** los comentarios de Frameback son la mejor fuente de aprendizajes: `frameback export <dir>`
-  genera un resumen en Markdown para proponer reglas en `<perfil>/aprendizajes.md`.
+- **Retro (fase 9):** los comentarios de Frameback son la mejor fuente de aprendizajes. `python3 scripts/extraer_comentarios.py
+  <proyecto> -o edit/retro/comentarios.md` los reúne de todas las revisiones (también `anteriores/`), agrupados por pieza, y
+  marca los mensajes donde el creador pidió guardar algo; cada marcado se cierra con destino o descarte con razón.
+  `frameback export <dir>` da el resumen de una sola revisión.
 - **Estados de la revisión:** `delivered` y `closed` se aplican solo a la revisión de la versión **reemplazada**
   (`_vNN`), nunca a la recién abierta (`_v<NN+1>`), que debe quedar en `reviewing`; si no, Frameback bloquea los
   comentarios nuevos y el clic en planos solo mueve el cabezal. Nada de `--force` en estados sin pedido explícito. Si

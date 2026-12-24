@@ -11,6 +11,7 @@ the holes and hides them. The map lists what should be heard, in seconds; segmen
 `src` must be the ORIGINAL track, never one already gated or denoised: that is what hides the loss.
 `lost`: the original has voice and the render is --drop dB below the usual level of that segment for --min seconds.
 `cut`: the original has voice on both sides of the cut (a clipped word), unless the next segment continues it.
+--only START-END (output seconds) reports only what falls in that stretch, e.g. after a change to one range.
 Exit 0 = clean, 1 = findings (one line each, output time), 2 = bad input. Needs numpy (video-use venv).
 """
 from __future__ import annotations
@@ -64,8 +65,17 @@ def main() -> int:
     ap.add_argument("--drop", type=float, default=15.0, help="dB below the segment's usual level that count as lost")
     ap.add_argument("--min", type=float, default=0.12, help="shortest loss reported (s)")
     ap.add_argument("--voice-db", type=float, default=None, help="voice threshold of the originals (dBFS; default: auto)")
+    ap.add_argument("--only", metavar="START-END", help="report only findings in this output stretch (seconds)")
     ap.add_argument("--max-lines", type=int, default=40)
     a = ap.parse_args()
+    only = None
+    if a.only:
+        try:
+            lo, hi = (float(x) for x in a.only.split("-"))
+            only = (lo, hi)
+        except ValueError:
+            print("voice_qa: --only wants START-END in seconds, e.g. 12.5-31", file=sys.stderr)
+            return 2
     try:
         segs = load_segments(a)
         out = envelope(a.render)
@@ -124,6 +134,9 @@ def main() -> int:
         print(f"short render: {n / 100:.2f} s, the cut needs {expected:.2f} s")
         missing += expected - n / 100
         found.append((n / 100, "short", expected - n / 100, segs[-1]))
+    if only:
+        found = [f for f in found if f[1] == "short" or only[0] - 0.1 <= f[0] <= only[1] + 0.1]
+        missing = sum(f[2] for f in found if f[1] in ("lost", "short"))
     found.sort(key=lambda f: f[0])
     for at, kind, dur, s in found[:a.max_lines]:
         if kind == "short":

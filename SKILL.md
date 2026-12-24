@@ -20,6 +20,13 @@ vive en su **perfil local**, fuera de la skill.
 | `glosario.md` | Se **suma** a `references/glosario.md` |
 | `estilo.md` | Sobrescribe o amplía reglas puntuales de `references/estilo.md` |
 | `aprendizajes.md` | Registro de cada video (fase 9) |
+| `formatos/<tipo>.md` o `formatos/<tipo>/` | Guía de un tipo de proyecto (p. ej. `conversacion`): proceso, corte, piezas. Manda sobre lo general |
+
+**Guía por formato.** El tipo sale del campo opcional `formato` de `proyecto.json` (p. ej. `"formato": "conversacion"`).
+Si falta, preguntarlo una vez al arrancar o al retomar, con los tipos que tenga `<perfil>/formatos/`, y escribirlo en
+`proyecto.json` si existe (nunca crearlo para eso). Antes de la fase 3, leer `formatos/<tipo>.md` completo; si hay
+carpeta `formatos/<tipo>/`, leer las guías que la tarea necesite (o todas si no hay `.md` que las ordene). Sin guía
+para ese tipo, decirlo en una línea y seguir con lo general.
 
 Si no hay perfil: ofrecer crearlo desde `templates/perfil.md` (y, si el creador quiere,
 `references/marca.md` y `templates/aprendizajes.md`), preguntando en UNA tanda lo mínimo
@@ -97,7 +104,8 @@ Cuando el creador diga "nuevo video", "video nuevo con gbo-video" o describa una
 3. **Estructura:** crear `proyecto.json` (desde `templates/proyecto.json`, si falta: `name` = `<topico>_<situacion>`,
    `created` = fecha de la carpeta, `pieces` = las piezas del brief en el orden en que se declaran, p. ej.
    `[{"id": "yt"}, {"id": "reel-1-hook"}, {"id": "reel-2-consejo"}]`, o `[{"id": "reel"}]` si es un solo reel; ids
-   de `references/nombres.md`; nunca dejar los placeholders: Frameback rechaza el manifiesto), `brief.md`, `raw/`,
+   de `references/nombres.md`; nunca dejar los placeholders: Frameback rechaza el manifiesto; `formato` = el tipo de
+   proyecto si el perfil tiene guía para él, ver § Cargar el perfil), `brief.md`, `raw/`,
    `contexto/` y `edit/`; `entregas/<pieza>/` se crea con la primera entrega de cada pieza. Si después aparece una
    pieza nueva, agregarla a `pieces` en su lugar (`deliver.py` avisa si falta; no la escribe).
    Ver **Estructura de carpeta por video**. No crear `guion.md` hasta que el brief esté aprobado.
@@ -121,7 +129,7 @@ Si llega material ya grabado sin brief: crear la carpeta igual, pedir que deje l
 | 7. Motion (opcional) | Sincronizar marca (`references/marca.md`), luego Remotion: captions, títulos, lower thirds, paneles | composición | ⏸ |
 | 8. Render y QA | Checklist QA (abajo) + `references/plataformas.md`; si existe `edit/guion.json`, el render deja `<salida>.script.json` para Frameback; con `cover` en el EDL (o `--cover`), el video abre con la portada elegida y la lleva como cover art (`references/frameback.md` § Portada en el video) | `entregas/<pieza>/<topico>_<situacion>_<pieza>_<ratio>_vNN.mp4` (ver Versionado) | ⏸ |
 | 8.5 Publicación | Textos por plataforma desde `templates/publicacion.md`, basados en el corte final; thumbnail/portada según `references/remotion.md` | `publicacion.md` + thumbnail/portada en `entregas/<pieza>/` (generadores en `edit/`) | ⏸ El creador aprueba textos y thumbnail |
-| 9. Retro | Qué funcionó, qué corrigió el creador | entrada en `<perfil>/aprendizajes.md` | El creador aprueba cambios de reglas |
+| 9. Retro | Qué funcionó, qué corrigió el creador. Correr `scripts/extraer_comentarios.py <proyecto> -o edit/retro/comentarios.md`: lista todo lo que escribió (también en `anteriores/`) y marca lo que pidió guardar; cada marcado termina con destino (perfil, `formato:<tipo>` o proyecto) o descartado con su razón | entrada en `<perfil>/aprendizajes.md` | El creador aprueba cambios de reglas |
 
 ## Modelo por fase
 
@@ -246,6 +254,8 @@ Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtu
 
 ## Checklist QA antes de entregar
 
+Con varias rondas, se comprueba según lo que cambió: `references/orquestacion.md` § QA antes de entregar.
+
 - [ ] Hook en los primeros 3 s (vertical)
 - [ ] Sin pops de audio en los cortes; loudness según `plataformas.md`
 - [ ] Captions sin errores ortográficos ni de glosario; dentro de zonas seguras
@@ -266,5 +276,16 @@ Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtu
 
 - Cuando el creador corrige algo de estilo, se registra en `<perfil>/aprendizajes.md` → "Propuestas pendientes".
 - Solo con aprobación explícita la regla pasa a `<perfil>/estilo.md` o `<perfil>/glosario.md`.
+- **«Guarda esto», «desde ahora», «siempre», o la misma corrección por segunda vez:** la regla se escribe en ese momento,
+  no en la retro. Cada regla tiene un destino:
+  - `perfil`: todos los videos (`<perfil>/estilo.md` o `<perfil>/glosario.md`).
+  - `formato:<tipo>[,<tipo>]`: los proyectos de esos tipos (`<perfil>/formatos/<tipo>/` o `<perfil>/formatos/<tipo>.md`,
+    en la guía que trate el tema).
+  - `proyecto`: solo este proyecto (`edit/reglas.md`).
+
+  Si el destino no es obvio, preguntar al creador con las tres opciones y una recomendación (p. ej. «¿Para todos los
+  videos, para las conversaciones o solo este proyecto? Recomiendo conversaciones: es propio de ese formato»). Elegir
+  el destino cuenta como su aprobación para escribir en el perfil. Escribir con valores exactos («−24 LUFS», no «más
+  bajo») y decirle el archivo donde quedó.
 - Los archivos de esta skill no se modifican en el uso diario. Una mejora del método que sirva a
   cualquier creador se propone como cambio al repo de la skill (issue o pull request).

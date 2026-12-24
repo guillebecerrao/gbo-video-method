@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Run one heavy command at a time on this machine (stdlib, macOS/Linux).
 
-    python3 <skill>/scripts/render_lock.py [--label yt_v03] [--log edit/yt/render.log] -- <command> [args...]
+    python3 <skill>/scripts/render_lock.py [--cola largo|corto] [--label yt_v03] [--log render.log] -- <command> [args...]
 
 Several agents can prepare pieces in parallel, but two long renders at once choke the machine. Every heavy render goes
-through this wrapper: it waits for the lock, runs the command and returns its exit code. The lock is per user, shared by
-all projects (~/.cache/gbo-video/render.lock, or GBO_RENDER_LOCK), and the system frees it if the process dies.
+through this wrapper: it waits for its queue's lock, runs the command and returns its exit code. There are two queues,
+`largo` (the long video) and `corto` (reels and shorts, the default), so a reel does not wait behind a long render.
+Inside a queue it is one at a time; between queues they run in parallel and may compete for CPU (measure on a real render).
+The locks are per user, shared by all projects: ~/.cache/gbo-video/render.lock (`corto`) and render-largo.lock (`largo`).
+GBO_RENDER_LOCK overrides the `corto` path; `largo` adds `-largo` to its name. The system frees a lock if the process dies.
 --log sends the command's output to a file, so it never lands in an agent's context; on failure the last lines are printed.
 """
 import argparse
@@ -28,6 +31,7 @@ def main() -> int:
     else:
         split = argv.index("--")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--cola", choices=("largo", "corto"), default="corto", help="queue: largo or corto (default)")
     ap.add_argument("--label", default="render", help="name shown to whoever is waiting")
     ap.add_argument("--log", type=Path, help="write the command's output here instead of printing it")
     a = ap.parse_args(argv[:split])
@@ -36,6 +40,8 @@ def main() -> int:
         print("render_lock: empty command", file=sys.stderr)
         return 2
     path = Path(os.environ.get("GBO_RENDER_LOCK", Path.home() / ".cache/gbo-video/render.lock"))
+    if a.cola == "largo":
+        path = path.with_name(f"{path.stem}-largo{path.suffix}")
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a+") as lock:
         try:

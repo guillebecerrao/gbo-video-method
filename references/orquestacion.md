@@ -89,7 +89,7 @@ El orquestador lee el comentario y, si hace falta, su snapshot; nada más. Luego
 |---|---|
 | **Ajuste de una pieza** | `in_progress` y al agente de esa pieza. Si ya está trabajando en esta ronda, se le manda a él; si no, uno nuevo |
 | **Tramo para un reel** | Buscador de reels. Reel nuevo: agregarlo a `pieces`, crear su `estado.md`, lanzar su agente. Si el creador pide sumarlo a un reel existente, o ya existe uno con ese tramo: al agente de ese reel, y decírselo |
-| **Regla para todas** («en todos los reels», o la misma corrección por segunda vez en otra pieza) | Base común: la escribe en `reglas.md` y ajusta lo compartido. Las piezas abiertas la reciben para su próxima versión |
+| **Regla para todas** («en todos los reels», o la misma corrección por segunda vez en otra pieza) | Base común: la escribe en `reglas.md` con su destino (`perfil`, `formato:<tipo>` o `proyecto`; si no es obvio, el orquestador lo pregunta, SKILL.md § Cómo evolucionan las reglas), la copia al perfil si corresponde y ajusta lo compartido. Las piezas abiertas la reciben para su próxima versión |
 | **Pedido** (portada, texto, variantes) | `pedidos.py pick` y al agente de la pieza, por el archivo (`references/pedidos.md`). El orquestador lo cierra con `done` al entregar, o con `decline` |
 | **`edited`** en `review.state` o `review.opened` (el creador editó los textos) | Detener lo preparado sobre la versión anterior; lo que siga parte de la suya (`references/frameback.md`) |
 | **`review.final_reopened`** | La pieza vuelve a estar en revisión: anotarlo en su `estado.md`. Se entrega con su «Procesar» |
@@ -99,7 +99,8 @@ El orquestador lee el comentario y, si hace falta, su snapshot; nada más. Luego
 
 **Una regla general no es una entrega general.** Se prepara la próxima versión solo de las piezas con comentarios y se
 entrega solo lo que el creador envió con «Procesar». La primera versión de un reel que pidió sí se entrega. Una regla
-de `reglas.md` vale para este proyecto; pasarla al perfil sigue el camino de siempre (aprobación del creador).
+de `reglas.md` con destino `proyecto` vale solo aquí; con destino `perfil` o `formato:<tipo>` la base común también la
+escribe en ese archivo del perfil (elegir el destino es la aprobación del creador).
 
 ## Cómo se le encarga a un agente
 
@@ -124,17 +125,19 @@ listo, preguntas y cambios que necesitas en lo compartido. Sin transcripciones n
 - Antes de que la base común cambie un script o una pista que usan piezas en curso, esperar a que terminen su ronda;
   si no puede esperar, dejar la versión nueva con otro nombre.
 
-## Renders: de a uno
+## Renders: de a uno por cola
 
-Los completos los lanza el orquestador, en segundo plano y siempre por la cola, que es una sola para todo el computador:
+Los completos los lanza el orquestador, en segundo plano y siempre por una cola. Hay dos por computador: `largo` (el
+video largo) y `corto` (reels y shorts, la de por defecto), para que un reel no espere detrás del render del largo:
 
 ```
-python3 <skill>/scripts/render_lock.py --label <pieza>_v<NN+1> --log edit/<pieza>/render.log -- <comando de render>
+python3 <skill>/scripts/render_lock.py --cola <largo|corto> --label <pieza>_v<NN+1> --log edit/<pieza>/render.log -- <comando de render>
 ```
 
-Espera su turno, no mezcla la salida con el contexto y avisa al terminar. Si el largo y un reel están listos a la vez,
-va primero el reel; lo que ya se está renderizando no se interrumpe. Un cuadro suelto o una prueba de pocos segundos no
-necesita cola.
+Dentro de una cola va de a uno: espera su turno, no mezcla la salida con el contexto y avisa al terminar. Si hay dos
+reels listos a la vez, van uno tras otro; lo que ya se está renderizando no se interrumpe. Entre colas corren en
+paralelo, y dos renders a la vez compiten por CPU: es un límite por medir en un render real (si el largo se alarga
+mucho, volver a una sola cola). Un cuadro suelto o una prueba de pocos segundos no necesita cola.
 
 El render queda fuera de `entregas/` hasta pasar QA: `-o edit/<pieza>/staging/<nombre final>.mp4`. La portada del
 EDL se busca igual en `entregas/<pieza>/publicacion/`.
@@ -153,13 +156,33 @@ Comprueba en el resultado, no en lo que dijo el editor:
 3. **Cada comentario de la ronda y cada regla**, uno por uno, con el segundo donde se comprobó.
 4. Captions contra glosario y reglas, loudness y duración.
 
+### Qué se comprueba según lo que cambió
+
+Cada ronda es un render completo (también con solo otra portada, que corre el audio `coverFrames/fps`), así que las
+comprobaciones automáticas corren siempre sobre todo el video: `voice_qa.py` y `verificar_entrega.py`. Lo proporcional es
+lo que se mira a ojo y se comprueba uno por uno:
+
+| Qué cambió en la ronda | Qué se comprueba |
+|---|---|
+| Solo la portada | Primer cuadro y cover art |
+| Solo captions o textos en pantalla | Glosario, reglas y cuadros de esos tramos |
+| Un tramo o un corte | Escuchar esos tramos (`voice_qa.py --only <inicio>-<fin>` enfoca el informe ahí), cortes con `cut_energy.py`, un cuadro a cada lado |
+| Estructura, hook o mezcla | Todo |
+| Primera versión | Todo |
+
+Lo que no cambió no se vuelve a mirar, salvo que cambie algo de todo el video (otro color, otra mezcla). Sigue siendo
+obligatorio que el QA lo haga otro agente y que con fallas no se entregue. Varios QA pueden correr en paralelo mientras
+ninguno renderice.
+
 Deja `qa_vNN.md` y responde `aprobado` o la lista de fallas con su segundo. Con fallas **no se entrega**: vuelven al
 agente de la pieza. Si falla dos veces por lo mismo, el orquestador mira el problema o se lo cuenta al creador.
 
 ## Entregar
 
 Lo hace el orquestador, pieza por pieza, con el orden de `references/frameback.md` (processing → mover el render
-aprobado y sus sidecars a `entregas/<pieza>/` → `applied` → delivered → abrir la nueva → `deliver.py`). No hay que
+aprobado y sus sidecars a `entregas/<pieza>/` → `applied` → delivered → abrir la nueva → `deliver.py`). Antes de
+moverlo corre `scripts/verificar_entrega.py <proyecto> <pieza> --archivo <render>`: con fallas no se entrega, vuelve al
+agente de la pieza. No hay que
 rearmar la vigilancia. Después actualiza la versión vigente en `estado.md`.
 
 ## Cuidar el contexto de la sesión principal
