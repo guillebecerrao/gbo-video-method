@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1 — 2026-12-24
+- `muted` en el `.timeline.json` deja de ser provisional: es contrato de Frameback (BL-163). `silenciar_pistas.py
+  timeline` avisa si un `speaker` no es `multicam.speakers[].id` y recorta a 2000 tramos. `references/frameback.md`:
+  «no silenciar» llega como pedido `request.kind: "unmute"` (`scope` piece|range) y se cierra con `update --status
+  applied` (BL-024).
+
 ## 0.12.0 — 2026-12-24
 Varias marcas por perfil, silenciado de micrófonos en multipista y pantallas de Riverside:
 

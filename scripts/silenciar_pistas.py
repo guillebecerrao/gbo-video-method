@@ -24,9 +24,9 @@ stay open (no pumping); each mute fades in and out over --fundido seconds INSIDE
 repeatable) leave those untouched.
 
 `timeline` adds `muted: [{speaker, start, end}]` in FILE time to a Frameback `.timeline.json`, mapping recording time
-through the cut (EDL ranges with speed, or a voice map with at/speed). Additive and provisional: Frameback has no
-contract for `muted` yet (proposal on its side), so today it only backs the announcement (references/frameback.md);
-the field may change. gbo_render.py does the same when the EDL has `"silencios": "<path to silencios.json>"`.
+through the cut (EDL ranges with speed, or a voice map with at/speed). Frameback contract (PROTOCOL, BL-163): `speaker`
+= `multicam.speakers[].id`, seconds of the deliverable, at most 2000 stretches (more are cut here with a warning;
+Frameback drops invalid ones). gbo_render.py does the same when the EDL has `"silencios": "<path to silencios.json>"`.
 
 QA: voice_qa.py on the processed mix with --map pointing to the ORIGINAL tracks must give 0 lost. Needs numpy
 (video-use venv) and ffmpeg.
@@ -201,6 +201,21 @@ def edl_segments(edl: dict, offset: float = 0.0) -> list[dict]:
     return segs
 
 
+MAX_MUTED = 2000   # Frameback PROTOCOL: `muted` takes at most 2000 stretches
+
+
+def fit_contract(muted: list[dict], timeline: dict) -> list[dict]:
+    """Frameback `muted` contract: warn on speakers that are not multicam.speakers[].id; keep the longest 2000."""
+    ids = {s.get("id") for s in (timeline.get("multicam") or {}).get("speakers", [])}
+    bad = sorted({m["speaker"] for m in muted} - ids) if ids else []
+    if bad:
+        print(f"WARNING: speakers {bad} are not multicam.speakers[].id {sorted(ids)}: Frameback will not match them", file=sys.stderr)
+    if len(muted) > MAX_MUTED:
+        print(f"WARNING: {len(muted)} stretches; Frameback takes {MAX_MUTED}: keeping the longest", file=sys.stderr)
+        muted = sorted(sorted(muted, key=lambda m: m["start"] - m["end"])[:MAX_MUTED], key=lambda m: m["start"])
+    return muted
+
+
 def cmd_timeline(a: argparse.Namespace) -> int:
     muted = json.loads(a.silencios.read_text(encoding="utf-8"))["muted"]
     if a.edl:
@@ -209,8 +224,9 @@ def cmd_timeline(a: argparse.Namespace) -> int:
         segs = [{**s, "at": s["at"] + a.offset} for s in json.loads(a.map.read_text(encoding="utf-8"))["segments"]]
     tl = json.loads(a.timeline.read_text(encoding="utf-8"))
     tl["muted"] = map_to_output(muted, segs)
+    tl["muted"] = fit_contract(tl["muted"], tl)
     a.timeline.write_text(json.dumps(tl, ensure_ascii=False, indent=1))
-    print(f"timeline: {len(tl['muted'])} muted stretches → {a.timeline.name} (field `muted`, provisional)")
+    print(f"timeline: {len(tl['muted'])} muted stretches → {a.timeline.name} (field `muted`)")
     return 0
 
 
