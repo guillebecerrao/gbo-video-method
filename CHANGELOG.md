@@ -1,5 +1,10 @@
 # Changelog
 
+## Sin publicar
+- `references/marca.md` § Varias marcas, `templates/marca.md`, `templates/combinaciones.md`, `SKILL.md`,
+  `templates/perfil.md`, `scripts/deliver.py`: varias marcas por perfil con papel por proyecto (`principal`, `presenta`,
+  `apoyo`) en `proyecto.json` → `marcas`; `deliver.py` advierte si no hay exactamente una principal (BL-028, fase 1).
+
 ## 0.11.0 — 2026-12-24
 Guías por formato, reglas con destino, retro comprobable, verificador de entregas, QA proporcional y dos colas de
 render (propuestas de la retro de un proyecto con 24 piezas):
