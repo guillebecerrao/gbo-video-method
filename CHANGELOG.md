@@ -1,6 +1,10 @@
 # Changelog
 
 ## Sin publicar
+- `scripts/extraer_comentarios.py` (retro de la fase 9: reúne lo que el creador escribió en todas las revisiones, con
+  `anteriores/`, y marca lo que pidió guardar) y `scripts/verificar_entrega.py` (antes de entregar: portada declarada
+  contra el primer cuadro, tiempos de los sidecars y comentarios sin cerrar; con fallas no se entrega). `SKILL.md`,
+  `references/frameback.md` y `references/orquestacion.md` los usan (BL-020, BL-026).
 - `references/orquestacion.md` § Modelo de cada agente: con reparto, cada subagente se lanza con el modelo de su rol
   (lo procedural con el rápido, el juicio editorial con el más capaz), sube de modelo tras dos fallas de QA, el perfil
   puede cambiarlo y cada ronda anota su modelo y su QA en `estado.md` § Rondas. `SKILL.md` y `templates/perfil.md` lo

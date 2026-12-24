@@ -121,7 +121,7 @@ Si llega material ya grabado sin brief: crear la carpeta igual, pedir que deje l
 | 7. Motion (opcional) | Sincronizar marca (`references/marca.md`), luego Remotion: captions, títulos, lower thirds, paneles | composición | ⏸ |
 | 8. Render y QA | Checklist QA (abajo) + `references/plataformas.md`; si existe `edit/guion.json`, el render deja `<salida>.script.json` para Frameback; con `cover` en el EDL (o `--cover`), el video abre con la portada elegida y la lleva como cover art (`references/frameback.md` § Portada en el video) | `entregas/<pieza>/<topico>_<situacion>_<pieza>_<ratio>_vNN.mp4` (ver Versionado) | ⏸ |
 | 8.5 Publicación | Textos por plataforma desde `templates/publicacion.md`, basados en el corte final; thumbnail/portada según `references/remotion.md` | `publicacion.md` + thumbnail/portada en `entregas/<pieza>/` (generadores en `edit/`) | ⏸ El creador aprueba textos y thumbnail |
-| 9. Retro | Qué funcionó, qué corrigió el creador | entrada en `<perfil>/aprendizajes.md` | El creador aprueba cambios de reglas |
+| 9. Retro | Qué funcionó, qué corrigió el creador. Correr `scripts/extraer_comentarios.py <proyecto> -o edit/retro/comentarios.md`: lista todo lo que escribió (también en `anteriores/`) y marca lo que pidió guardar; cada marcado termina con destino (perfil, `formato:<tipo>` o proyecto) o descartado con su razón | entrada en `<perfil>/aprendizajes.md` | El creador aprueba cambios de reglas |
 
 ## Modelo por fase
 
