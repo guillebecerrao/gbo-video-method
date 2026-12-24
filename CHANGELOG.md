@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1 — 2026-12-24
+- Ronda: la caja de cada video se redondea hacia afuera al pasar al tamaño de salida. Antes `x`, `y`, ancho y alto se
+  redondeaban por separado y podía asomar 1 px de la tarjeta del fondo a la derecha y abajo de las cámaras.
+
 ## 0.16.0 — 2026-12-24
 - Traductores de ronda en vivo para las composiciones públicas (BL-031): `GboLongform` (`long/ronda.ts`), `GboReel`
   (`reel/ronda.ts`), `GboVertical` (`ronda-vertical.ts`) y `GboMontage` (`reel/ronda-montage.ts`), con las piezas

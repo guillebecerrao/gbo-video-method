@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -397,6 +398,13 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
     if abs(H / dh - k) > 0.01:
         raise EscenaError(f"--size {W}x{H} no mantiene la proporción de design {dw}x{dh}")
     sc = lambda box: [round(v * k) for v in box]
+
+    def sc_video(box) -> list[int]:
+        """Caja de un video, redondeada hacia afuera: si queda corta, asoma 1 px de la tarjeta que el fondo dibuja detrás."""
+        x, y, w, h = box
+        x0, y0 = math.floor(x * k + 1e-6), math.floor(y * k + 1e-6)
+        return [x0, y0, math.ceil((x + w) * k - 1e-6) - x0, math.ceil((y + h) * k - 1e-6) - y0]
+
     out.mkdir(parents=True, exist_ok=True)
     speed, fps = esc["speed"], esc["fps"]
 
@@ -412,7 +420,8 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
     def motion(L: dict, M: dict) -> dict:
         """keys, radius y opacity al tamaño de salida (cajas y radio se escalan; t, opacity y ease pasan tal cual)."""
         if "keys" in L:
-            M["keys"] = [{**kk, "box": sc(kk["box"])} for kk in L["keys"]]
+            to_px = sc_video if L["kind"] == "video" else sc
+            M["keys"] = [{**kk, "box": to_px(kk["box"])} for kk in L["keys"]]
             for kk in M["keys"]:
                 if kk["box"][2] < 2 or kk["box"][3] < 2:
                     raise EscenaError(f"{L.get('id', L.get('source'))}: una clave queda con w o h menor que 2 px")
@@ -425,7 +434,7 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
     for L in esc.get("layers", []):
         kind, z = L["kind"], L.get("z", 0)
         if kind == "video":
-            box = sc(L["box"])
+            box = sc_video(L["box"])
             M = {"kind": "video", "source": L["source"], "start": L["start"], "end": L["end"],
                  "srcStart": L["srcStart"], "box": box, "z": z}
             pw, ph = pdims[L["source"]]
