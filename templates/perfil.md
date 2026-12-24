@@ -10,6 +10,10 @@
 > - `glosario.md` — términos propios que se suman al glosario base
 > - `estilo.md` — reglas que sobrescriben o amplían `references/estilo.md`
 > - `aprendizajes.md` — registro de cada video y propuestas de reglas (plantilla en `templates/aprendizajes.md`)
+> - `formatos/` — guías por tipo de proyecto (p. ej. `conversacion`, `tutorial`): un `formatos/<tipo>.md` o una carpeta
+>   `formatos/<tipo>/` con varias guías (proceso, corte y audio, piezas, portadas), o ambos: el `.md` como entrada que
+>   dice qué guía leer. Se usan cuando `proyecto.json` tiene `"formato": "<tipo>"`, y reciben las reglas con destino
+>   `formato:<tipo>`
 
 ## Identidad
 - **Nombre con el que el agente se refiere al creador:**

@@ -89,7 +89,7 @@ El orquestador lee el comentario y, si hace falta, su snapshot; nada más. Luego
 |---|---|
 | **Ajuste de una pieza** | `in_progress` y al agente de esa pieza. Si ya está trabajando en esta ronda, se le manda a él; si no, uno nuevo |
 | **Tramo para un reel** | Buscador de reels. Reel nuevo: agregarlo a `pieces`, crear su `estado.md`, lanzar su agente. Si el creador pide sumarlo a un reel existente, o ya existe uno con ese tramo: al agente de ese reel, y decírselo |
-| **Regla para todas** («en todos los reels», o la misma corrección por segunda vez en otra pieza) | Base común: la escribe en `reglas.md` y ajusta lo compartido. Las piezas abiertas la reciben para su próxima versión |
+| **Regla para todas** («en todos los reels», o la misma corrección por segunda vez en otra pieza) | Base común: la escribe en `reglas.md` con su destino (`perfil`, `formato:<tipo>` o `proyecto`; si no es obvio, el orquestador lo pregunta, SKILL.md § Cómo evolucionan las reglas), la copia al perfil si corresponde y ajusta lo compartido. Las piezas abiertas la reciben para su próxima versión |
 | **Pedido** (portada, texto, variantes) | `pedidos.py pick` y al agente de la pieza, por el archivo (`references/pedidos.md`). El orquestador lo cierra con `done` al entregar, o con `decline` |
 | **`edited`** en `review.state` o `review.opened` (el creador editó los textos) | Detener lo preparado sobre la versión anterior; lo que siga parte de la suya (`references/frameback.md`) |
 | **`review.final_reopened`** | La pieza vuelve a estar en revisión: anotarlo en su `estado.md`. Se entrega con su «Procesar» |
@@ -99,7 +99,8 @@ El orquestador lee el comentario y, si hace falta, su snapshot; nada más. Luego
 
 **Una regla general no es una entrega general.** Se prepara la próxima versión solo de las piezas con comentarios y se
 entrega solo lo que el creador envió con «Procesar». La primera versión de un reel que pidió sí se entrega. Una regla
-de `reglas.md` vale para este proyecto; pasarla al perfil sigue el camino de siempre (aprobación del creador).
+de `reglas.md` con destino `proyecto` vale solo aquí; con destino `perfil` o `formato:<tipo>` la base común también la
+escribe en ese archivo del perfil (elegir el destino es la aprobación del creador).
 
 ## Cómo se le encarga a un agente
 
