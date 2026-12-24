@@ -41,6 +41,12 @@ MAX_DURATION = 3 * 3600   # s
 MAX_MANIFEST = 4 * 1024 * 1024
 MAX_FILES = 4000          # archivos distintos
 MAX_SIZE = (1920, 1080)
+MAX_KEYS_LAYER = 8        # claves por capa
+MAX_KEYS = 20000          # claves en total
+MAX_ANIMATED = 4          # capas animándose a la vez (Frameback lo está midiendo)
+MIN_TRANSITION = 0.2      # s: una transición entre dos claves distintas dura al menos esto
+FITS = {"cover", "contain"}
+EASES = {"linear", "inOut"}
 FF = shutil.which("ffmpeg") or "ffmpeg"
 FP = shutil.which("ffprobe") or "ffprobe"
 KINDS = {"video", "image", "clip", "remotion", "subs"}
@@ -150,12 +156,59 @@ def load(path: Path) -> dict:
             raise EscenaError(f"capa {i} ({L.get('id', k)}): start/end inválidos")
         if k == "video" and L["source"] not in esc.get("sources", {}):
             raise EscenaError(f"capa {i}: fuente {L['source']!r} no declarada")
+        if "keys" in L:
+            check_keys(L, i)
+        if "fit" in L and L["fit"] not in FITS | ({"none"} if k == "video" else set()):
+            raise EscenaError(f"capa {i}: fit {L['fit']!r} (cover | contain)")
+        if "fit" in L and "crop" in L:
+            raise EscenaError(f"capa {i}: crop explícito no se combina con fit")
         for f in ("path", "entry"):
             if f in L:
                 L[f] = rel(L[f])
                 if not L[f].exists():
                     raise EscenaError(f"capa {i} ({L.get('id', k)}): no existe {L[f]}")
     return esc
+
+
+def check_keys(L: dict, i: int) -> None:
+    """Claves de caja (contrato de Frameback): t relativo al inicio de la capa, la primera en 0 y en orden estricto."""
+    ks = L["keys"]
+    name = L.get("id", L.get("source", L["kind"]))
+    if not isinstance(ks, list) or not ks:
+        raise EscenaError(f"capa {i} ({name}): keys debe ser una lista no vacía")
+    if len(ks) > MAX_KEYS_LAYER:
+        raise EscenaError(f"capa {i} ({name}): {len(ks)} claves; Frameback admite {MAX_KEYS_LAYER} por capa")
+    if ks[0].get("t") != 0:
+        raise EscenaError(f"capa {i} ({name}): la primera clave va en t=0")
+    dur = L["end"] - L["start"]
+    for j, kk in enumerate(ks):
+        if len(kk.get("box", [])) != 4:
+            raise EscenaError(f"capa {i} ({name}), clave {j}: box [x,y,w,h]")
+        e = kk.get("ease", "linear")
+        if not ((isinstance(e, str) and e in EASES) or (isinstance(e, list) and len(e) == 4 and 0 <= e[0] <= 1 and 0 <= e[2] <= 1)):
+            raise EscenaError(f"capa {i} ({name}), clave {j}: ease {e!r} (linear | inOut | [x1,y1,x2,y2] con x en 0..1)")
+        if not 0 <= kk.get("opacity", 1) <= 1:
+            raise EscenaError(f"capa {i} ({name}), clave {j}: opacity entre 0 y 1")
+        if j:
+            prev = ks[j - 1]
+            if not kk["t"] > prev["t"]:
+                raise EscenaError(f"capa {i} ({name}): las claves van en t estrictamente creciente")
+            moves = kk["box"] != prev["box"] or kk.get("opacity", 1) != prev.get("opacity", 1)
+            if moves and kk["t"] - prev["t"] < MIN_TRANSITION - 1e-3:
+                raise EscenaError(f"capa {i} ({name}): transición de {kk['t'] - prev['t']:.3f} s; el mínimo es {MIN_TRANSITION} s")
+    if ks[-1]["t"] > dur + 1e-3:
+        raise EscenaError(f"capa {i} ({name}): una clave cae después del final de la capa")
+
+
+def animated_span(L: dict) -> tuple[float, float] | None:
+    """Tramo (en s de la ronda) en que la capa se anima: de la primera a la última clave que cambia algo."""
+    ks = L.get("keys") or []
+    t = [ks[j]["t"] for j in range(1, len(ks))
+         if ks[j]["box"] != ks[j - 1]["box"] or ks[j].get("opacity", 1) != ks[j - 1].get("opacity", 1)]
+    if not t:
+        return None
+    first = max(kk["t"] for kk in ks if kk["t"] < t[0])
+    return L["start"] + first, L["start"] + t[-1]
 
 
 def sub_lines(L: dict) -> list[dict]:
@@ -234,7 +287,22 @@ def project_of(entry: Path) -> Path:
     raise EscenaError(f"{entry}: no encuentro package.json de Remotion")
 
 
-def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes: dict) -> Path:
+class Bundles:
+    """Un solo `remotion bundle` por entry y por armado (empaquetar cuesta ~10 s; renderizar desde el bundle, no)."""
+
+    def __init__(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.done: dict[Path, Path] = {}
+
+    def get(self, entry: Path) -> Path:
+        if entry not in self.done:
+            out = Path(self.td.name) / f"b{len(self.done)}"
+            run(["npx", "remotion", "bundle", str(entry), f"--out-dir={out}", "--log=error"], cwd=project_of(entry))
+            self.done[entry] = out
+        return self.done[entry]
+
+
+def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes: dict, bundles: Bundles) -> Path:
     proj = project_of(L["entry"])
     roots = [proj] + [Path(c) for c in L.get("code", [])]   # `code`: otras carpetas que el entry importa
     code = []
@@ -243,21 +311,30 @@ def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes
             codes[r] = code_hash(r)
         code.append(codes[r])
     a, b = L["frames"]
+    still = bool(L.get("still"))
     key = sha({"remotion": str(L["entry"]), "comp": L["composition"], "props": L.get("props", {}), "frames": [a, b],
-               "k": k, "speed": speed if L.get("speedup", True) else 1, "fps": fps, "code": code, "v": 1})
+               "k": k, "speed": 1 if still or not L.get("speedup", True) else speed, "fps": fps, "code": code,
+               "still": still, "v": 1})
+
+    def make_still(tmp: Path):
+        with tempfile.TemporaryDirectory() as td:
+            props = Path(td) / "props.json"
+            props.write_text(json.dumps(L.get("props", {}), ensure_ascii=False))
+            run(["npx", "remotion", "still", str(bundles.get(L["entry"])), L["composition"], str(tmp), f"--props={props}",
+                 f"--frame={a}", "--image-format=png", f"--scale={k}", "--log=error"], cwd=proj)
 
     def make(tmp: Path):
         with tempfile.TemporaryDirectory() as td:
             props = Path(td) / "props.json"
             props.write_text(json.dumps(L.get("props", {}), ensure_ascii=False))
             raw = Path(td) / "raw.mov"
-            run(["npx", "remotion", "render", str(L["entry"]), L["composition"], str(raw), f"--props={props}",
+            run(["npx", "remotion", "render", str(bundles.get(L["entry"])), L["composition"], str(raw), f"--props={props}",
                  f"--frames={a}-{b}", "--codec=prores", "--prores-profile=4444", "--pixel-format=yuva444p10le",
                  "--image-format=png", f"--scale={k}", "--concurrency=2", "--log=error"], cwd=proj)
             sp = speed if L.get("speedup", True) else 1
             run([FF, "-nostdin", "-v", "error", "-y", "-i", str(raw), "-vf", f"setpts=PTS/{sp},fps={fps}",
                  "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", str(tmp)])
-    return cache.get(key, ".mov", make)
+    return cache.get(key, ".png", make_still) if still else cache.get(key, ".mov", make)
 
 
 def sub_png(cache: Cache, text: str, st: dict, k: float) -> tuple[Path, tuple[int, int]]:
@@ -307,7 +384,21 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
         sources[sid] = {"path": link_into(p, out)}
         log(f"  fuente {sid}: {p.name} ({time.time() - t:.1f} s)")
 
-    layers, codes = [], {}
+    layers, codes, bundles = [], {}, Bundles()
+
+    def motion(L: dict, M: dict) -> dict:
+        """keys, radius y opacity al tamaño de salida (cajas y radio se escalan; t, opacity y ease pasan tal cual)."""
+        if "keys" in L:
+            M["keys"] = [{**kk, "box": sc(kk["box"])} for kk in L["keys"]]
+            for kk in M["keys"]:
+                if kk["box"][2] < 2 or kk["box"][3] < 2:
+                    raise EscenaError(f"{L.get('id', L.get('source'))}: una clave queda con w o h menor que 2 px")
+        if "radius" in L:
+            M["radius"] = round(L["radius"] * k)
+        if "opacity" in L:
+            M["opacity"] = L["opacity"]
+        return M
+
     for L in esc.get("layers", []):
         kind, z = L["kind"], L.get("z", 0)
         if kind == "video":
@@ -315,7 +406,10 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
             M = {"kind": "video", "source": L["source"], "start": L["start"], "end": L["end"],
                  "srcStart": L["srcStart"], "box": box, "z": z}
             pw, ph = pdims[L["source"]]
-            if "crop" in L:   # en píxeles de la fuente original → de la copia liviana
+            if L.get("fit") in FITS:   # el motor recalcula el recorte en cada cuadro desde la caja (interpolada)
+                M["fit"] = L["fit"]
+                M["focus"] = L.get("focus", [0.5, 0.5])
+            elif "crop" in L:   # en píxeles de la fuente original → de la copia liviana
                 sw, sh = probe_wh(esc["sources"][L["source"]]["path"])
                 M["crop"] = [round(v * pw / sw) for v in L["crop"]]
             elif L.get("fit", "cover") == "cover":
@@ -323,20 +417,21 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
                 c = cover_crop(box[2], box[3], pw, ph, fx, fy)
                 if c != [0, 0, pw, ph]:
                     M["crop"] = c
-            layers.append(M)
+            layers.append(motion(L, M))
         elif kind in ("image", "clip"):
             p = cache.get(sha({"file": file_key(L["path"])}), L["path"].suffix, lambda t, s=L["path"]: shutil.copy2(s, t))
             M = {"kind": kind, "id": L["id"], "path": link_into(p, out), "start": L["start"], "end": L["end"], "z": z}
             if "box" in L:
                 M["box"] = sc(L["box"])
-            layers.append(M)
+            layers.append(motion(L, M))
         elif kind == "remotion":
             t = time.time()
-            p = remotion_clip(cache, L, k, speed, fps, codes)
-            M = {"kind": "clip", "id": L["id"], "path": link_into(p, out), "start": L["start"], "end": L["end"], "z": z}
+            p = remotion_clip(cache, L, k, speed, fps, codes, bundles)
+            M = {"kind": "image" if L.get("still") else "clip", "id": L["id"], "path": link_into(p, out),
+                 "start": L["start"], "end": L["end"], "z": z}
             if "box" in L:
                 M["box"] = sc(L["box"])
-            layers.append(M)
+            layers.append(motion(L, M))
             log(f"  remotion {L['id']}: {p.name} ({time.time() - t:.1f} s)")
         elif kind == "subs":
             st = L.get("style", {})
@@ -392,7 +487,11 @@ def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ron
         runner.write_text(RUNNER)
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_name(out.name + ".tmp")
-        run([node, str(runner), bundle.as_uri(), str(props.resolve()), json.dumps(opts), str(tmp), name])
+        env = {**os.environ, "RONDA_PROYECTO": str(proj), "RONDA_TRADUCTOR": str(module.resolve())}
+        r = subprocess.run([node, str(runner), bundle.as_uri(), str(props.resolve()), json.dumps(opts), str(tmp), name],
+                           capture_output=True, text=True, env=env)
+        if r.returncode:
+            raise EscenaError(f"falló el traductor: {(r.stderr or r.stdout).strip()[-800:]}")
         os.replace(tmp, out)
     return json.loads(out.read_text())
 
@@ -407,6 +506,15 @@ def check_limits(duration: float, layers: list[dict]) -> None:
         raise EscenaError(f"{n} fuentes de video a la vez: Frameback admite {MAX_SIMULTANEOUS}")
     if (n := simultaneous(layers, key=id)) > MAX_ON_SCREEN:
         raise EscenaError(f"{n} capas visibles a la vez: Frameback admite {MAX_ON_SCREEN}")
+    if (n := sum(len(L.get("keys", [])) for L in layers)) > MAX_KEYS:
+        raise EscenaError(f"{n} claves: Frameback admite {MAX_KEYS}")
+    if (n := animated_at_once(layers)) > MAX_ANIMATED:
+        raise EscenaError(f"{n} capas animándose a la vez: Frameback admite {MAX_ANIMATED}")
+
+
+def animated_at_once(layers: list[dict]) -> int:
+    spans = [s for L in layers if (s := animated_span(L))]
+    return simultaneous([{"start": a, "end": b} for a, b in spans], key=id) if spans else 0
 
 
 ROUND_RE = re.compile(r"^(?P<stem>.+_v(?P<n>\d{2,}))\.round$")
@@ -475,9 +583,19 @@ def main() -> int:
         if args.cmd == "revisar":
             n = sum(len(sub_lines(L)) if L["kind"] == "subs" else 1 for L in esc.get("layers", []))
             vids = [L for L in esc.get("layers", []) if L["kind"] == "video"]
-            print(f"ok: {n} capas ({len(vids)} de video), {simultaneous(vids)} fuentes a la vez, {esc['duration']} s")
-            if n > MAX_LAYERS:
-                print(f"aviso: pasa el tope de {MAX_LAYERS} capas de Frameback", file=sys.stderr)
+            lays = esc.get("layers", [])
+            nk = sum(len(L.get("keys", [])) for L in lays)
+            na = animated_at_once(lays)
+            on = simultaneous([L for L in lays if L["kind"] != "subs"], key=id) + (1 if any(L["kind"] == "subs" for L in lays) else 0)
+            print(f"ok: {n} capas ({len(vids)} de video, {sum(1 for L in lays if 'keys' in L)} con claves), "
+                  f"{simultaneous(vids)} fuentes a la vez, hasta {on} capas visibles a la vez, {nk} claves, "
+                  f"{na} animándose a la vez, {esc['duration']} s")
+            bad = [(n > MAX_LAYERS, f"pasa el tope de {MAX_LAYERS} capas"), (on > MAX_ON_SCREEN, f"más de {MAX_ON_SCREEN} visibles"),
+                   (nk > MAX_KEYS, f"más de {MAX_KEYS} claves"), (na > MAX_ANIMATED, f"más de {MAX_ANIMATED} animándose a la vez")]
+            for b, msg in bad:
+                if b:
+                    print(f"aviso: {msg} (Frameback)", file=sys.stderr)
+            if any(b for b, _ in bad):
                 return 1
             return 0
         if not ROUND_RE.match(args.out.name):
