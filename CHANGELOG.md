@@ -10,6 +10,10 @@
   `anteriores/`, y marca lo que pidió guardar) y `scripts/verificar_entrega.py` (antes de entregar: portada declarada
   contra el primer cuadro, tiempos de los sidecars y comentarios sin cerrar; con fallas no se entrega). `SKILL.md`,
   `references/frameback.md` y `references/orquestacion.md` los usan (BL-020, BL-026).
+- `references/orquestacion.md` § QA antes de entregar: tabla de qué se comprueba según lo que cambió en la ronda, y
+  `voice_qa.py --only <inicio>-<fin>` para limitar el informe de voz a un tramo (BL-021). `scripts/render_lock.py`:
+  `--cola largo|corto` (por defecto corto), un lock por cola para que un reel no espere detrás del largo; uso anterior
+  compatible (BL-022).
 - `references/orquestacion.md` § Modelo de cada agente: con reparto, cada subagente se lanza con el modelo de su rol
   (lo procedural con el rápido, el juicio editorial con el más capaz), sube de modelo tras dos fallas de QA, el perfil
   puede cambiarlo y cada ronda anota su modelo y su QA en `estado.md` § Rondas. `SKILL.md` y `templates/perfil.md` lo

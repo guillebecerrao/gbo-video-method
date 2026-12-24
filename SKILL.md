@@ -254,6 +254,8 @@ Evita que el creador revise el archivo equivocado (caso real: abrir `final_youtu
 
 ## Checklist QA antes de entregar
 
+Con varias rondas, se comprueba según lo que cambió: `references/orquestacion.md` § QA antes de entregar.
+
 - [ ] Hook en los primeros 3 s (vertical)
 - [ ] Sin pops de audio en los cortes; loudness según `plataformas.md`
 - [ ] Captions sin errores ortográficos ni de glosario; dentro de zonas seguras
