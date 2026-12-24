@@ -17,6 +17,7 @@ vive en su **perfil local**, fuera de la skill.
 | Archivo del perfil | Relación con la skill |
 |---|---|
 | `marca.md` | Reemplaza los valores de ejemplo de `references/marca.md` |
+| `marcas/<id>/marca.md`, `marcas/combinaciones.md` | Varias marcas con papel por proyecto (principal, presenta, apoyo); ver `references/marca.md` § Varias marcas. Sin `marcas/`, solo vale `marca.md` |
 | `glosario.md` | Se **suma** a `references/glosario.md` |
 | `estilo.md` | Sobrescribe o amplía reglas puntuales de `references/estilo.md` |
 | `aprendizajes.md` | Registro de cada video (fase 9) |
@@ -60,7 +61,7 @@ edición la hacen subagentes por pieza. Con una sola pieza corta, seguir el fluj
 - `references/estilo.md` — reglas estéticas: ritmo, cortes, zooms, captions, SFX, música, voz, color
 - `references/glosario.md` — corrección de términos técnicos en la transcripción
 - `references/plataformas.md` — especificaciones de salida, loudness, zonas seguras, reencuadre
-- `references/marca.md` — qué tokens de marca necesita el video y cómo sincronizarlos
+- `references/marca.md` — qué tokens de marca necesita el video, cómo sincronizarlos y cómo combinar varias marcas
 - `references/remotion.md` — plantilla `remotion/`, motion graphics, thumbnail y portada
 - `references/plan-produccion.md` — modo plan de producción (apoyo a la guionización)
 - `references/frameback.md` — revisión opcional con Frameback
@@ -68,7 +69,8 @@ edición la hacen subagentes por pieza. Con una sola pieza corta, seguir el fluj
 - `references/nombres.md` — convención de nombres de carpetas y entregables (regex comprobable)
 
 Plantillas: `templates/proyecto.json`, `templates/brief.md`, `templates/guion.md`, `templates/guion.ejemplo.json`, `templates/publicacion.md`, `templates/edl.reel.ejemplo.json`, `templates/sfx.ejemplo.json`,
-`templates/perfil.md`, `templates/aprendizajes.md`, `templates/estado-pieza.md`, `templates/reglas.md`.
+`templates/perfil.md`, `templates/aprendizajes.md`, `templates/estado-pieza.md`, `templates/reglas.md`,
+`templates/marca.md`, `templates/combinaciones.md`.
 
 ## Principios
 
@@ -105,7 +107,9 @@ Cuando el creador diga "nuevo video", "video nuevo con gbo-video" o describa una
    `created` = fecha de la carpeta, `pieces` = las piezas del brief en el orden en que se declaran, p. ej.
    `[{"id": "yt"}, {"id": "reel-1-hook"}, {"id": "reel-2-consejo"}]`, o `[{"id": "reel"}]` si es un solo reel; ids
    de `references/nombres.md`; nunca dejar los placeholders: Frameback rechaza el manifiesto; `formato` = el tipo de
-   proyecto si el perfil tiene guía para él, ver § Cargar el perfil), `brief.md`, `raw/`,
+   proyecto si el perfil tiene guía para él, ver § Cargar el perfil; `marcas` = las marcas y su papel si el perfil
+   tiene `marcas/`, propuestas desde `combinaciones.md` y confirmadas una vez, ver `references/marca.md` § Varias
+   marcas), `brief.md`, `raw/`,
    `contexto/` y `edit/`; `entregas/<pieza>/` se crea con la primera entrega de cada pieza. Si después aparece una
    pieza nueva, agregarla a `pieces` en su lugar (`deliver.py` avisa si falta; no la escribe).
    Ver **Estructura de carpeta por video**. No crear `guion.md` hasta que el brief esté aprobado.
@@ -126,7 +130,7 @@ Si llega material ya grabado sin brief: crear la carpeta igual, pedir que deje l
 | 4. Transcripción | Whisper large-v3-turbo local (mlx-whisper, idioma forzado, glosario como `--prompt`), timestamps por palabra; luego pasada de corrección con el glosario (corrige texto, nunca timestamps) | transcript + `edit/correcciones.md` | ⏸ El creador revisa correcciones |
 | 5. Estrategia de corte | Comparar guion vs. transcript (o guion reverso); elegir tomas; proponer corte con timestamps | `edit/estrategia.md` | ⏸ El creador aprueba |
 | 6. Corte y pulido | video-use + ffmpeg según `references/estilo.md` | preview `entregas/<pieza>/<topico>_<situacion>_<pieza>_<ratio>_vNN.mp4` | ⏸ El creador revisa preview |
-| 7. Motion (opcional) | Sincronizar marca (`references/marca.md`), luego Remotion: captions, títulos, lower thirds, paneles | composición | ⏸ |
+| 7. Motion (opcional) | Sincronizar marca (`references/marca.md`; con `marcas` en `proyecto.json`, la principal da el tema y las demás entran según su papel), luego Remotion: captions, títulos, lower thirds, paneles | composición | ⏸ |
 | 8. Render y QA | Checklist QA (abajo) + `references/plataformas.md`; si existe `edit/guion.json`, el render deja `<salida>.script.json` para Frameback; con `cover` en el EDL (o `--cover`), el video abre con la portada elegida y la lleva como cover art (`references/frameback.md` § Portada en el video) | `entregas/<pieza>/<topico>_<situacion>_<pieza>_<ratio>_vNN.mp4` (ver Versionado) | ⏸ |
 | 8.5 Publicación | Textos por plataforma desde `templates/publicacion.md`, basados en el corte final; thumbnail/portada según `references/remotion.md` | `publicacion.md` + thumbnail/portada en `entregas/<pieza>/` (generadores en `edit/`) | ⏸ El creador aprueba textos y thumbnail |
 | 9. Retro | Qué funcionó, qué corrigió el creador. Correr `scripts/extraer_comentarios.py <proyecto> -o edit/retro/comentarios.md`: lista todo lo que escribió (también en `anteriores/`) y marca lo que pidió guardar; cada marcado termina con destino (perfil, `formato:<tipo>` o proyecto) o descartado con su razón | entrada en `<perfil>/aprendizajes.md` | El creador aprueba cambios de reglas |
