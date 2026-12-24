@@ -29,6 +29,8 @@ recommended one (PROTOCOL §10.9: a post review is still one file); the whole ro
 reads, for the video, entregas/<piece>/, its anteriores/ and both review/ folders; for an asset,
 publicacion/<artifact>/, anteriores/publicacion/<artifact>/ and their review/ folders, plus (read only) the place of
 gbo-video 0.6.0, entregas/<piece>/ and anteriores/ flat. So a number the creator already opened is never reused.
+A live round (BL-031, Frameback BL-169) is a folder `<stem>.round/manifest.json`: it counts, archives and carries
+its review like a video file of the same series (`…_yt_16x9_v03.round` → `…_yt_16x9_v04.mp4` archives the round).
 `_final` is written only by Frameback (never here, never in final/) and does not count.
 
 Aspect ratio (BL-011, Frameback BL-109, PROTOCOL §9.3): a video and its same-stem sidecars may carry the ratio right
@@ -95,7 +97,18 @@ PREFIX_RE = re.compile(
 )
 DEFAULT_EXT = {"": "mp4", "cover-9x16": "jpg", "cover-4x5": "jpg", "thumb-16x9": "png", "post": "md"}
 IMAGE_EXT = ("jpg", "jpeg", "png", "webp")  # PROTOCOL §10.1: never svg
-VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
+VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm", ".round")
+ROUND_EXT = ".round"  # a live round (BL-031, Frameback BL-169): a folder `<stem>.round/manifest.json`, one version
+
+
+def is_round(p: Path) -> bool:
+    """A live-round folder: counts, archives and carries its review like a video file."""
+    return p.suffix == ROUND_EXT and p.is_dir() and not p.is_symlink() and (p / "manifest.json").is_file()
+
+
+def is_item(p: Path) -> bool:
+    """A delivered file, or a live-round folder."""
+    return (p.is_file() and not p.is_symlink()) or is_round(p)
 
 
 def parse(name: str):
@@ -141,6 +154,12 @@ def probe_size(path: Path) -> tuple[int, int] | None:
     """Displayed W×H of the first non-cover video stream (rotation applied), or None (no ffprobe, no video)."""
     import shutil
     import subprocess
+    if is_round(Path(path)):
+        try:
+            w, h = json.loads((Path(path) / "manifest.json").read_text())["size"]
+            return int(w), int(h)
+        except (ValueError, KeyError, TypeError):
+            return None
     if not shutil.which("ffprobe") or not Path(path).is_file():
         return None
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
@@ -225,7 +244,7 @@ def latest_video(dirs: list[Path], key: str, below: int | None = None):
             continue
         for f in d.iterdir():
             info = parse(f.name)
-            if (info and info["key"] == key and not info["artifact"] and f.is_file()
+            if (info and info["key"] == key and not info["artifact"] and is_item(f)
                     and f.suffix.lower() in VIDEO_EXT and (below is None or info["n"] < below)
                     and (best is None or info["n"] > best[0]["n"])):
                 best = (info, f)
@@ -466,11 +485,13 @@ def main() -> None:
         fail("--variants and --ext only go with --next")
 
     new = a.new.absolute()
-    if new.is_symlink() or not new.is_file():
-        fail(f"not a regular file: {a.new}")
+    if not is_item(new):
+        fail(f"not a regular file nor a live-round folder (<stem>.round/manifest.json): {a.new}")
     me = parse(new.name)
     if not me:
         fail(f"{new.name} {why_invalid(new.name)}")
+    if new.is_dir() and me["artifact"]:
+        fail(f"{new.name}: a live round is a version of the video, never of an artifact")
     piece = me["piece"]
     artifact = me["artifact"]
     in_pub = artifact and new.parent.name == artifact and new.parent.parent.name == PUBLICATION
@@ -544,7 +565,7 @@ def main() -> None:
     letters: set[str] = set()  # variant letters of the new round ("" = no letter)
     for f in files.iterdir():
         info = parse(f.name)
-        if not info or info["key"] != me["key"] or f.is_dir():
+        if not info or info["key"] != me["key"] or (f.is_dir() and not is_round(f)):
             continue
         if info["n"] > me["n"]:
             fail(f"{f.name} is newer than {new.name}: deliver the newest version")
@@ -570,7 +591,7 @@ def main() -> None:
     review_root = files / "review"
     for stem in sorted(stems):
         for f in sorted(files.iterdir()):
-            if f.name.startswith(stem + ".") and not f.is_dir():
+            if f.name.startswith(stem + ".") and (not f.is_dir() or is_round(f)):
                 moves.append((f, prev_dir / f.name))
     for rstem in sorted(reviews):
         rdir = review_root / rstem
