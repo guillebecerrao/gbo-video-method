@@ -1,6 +1,8 @@
 # Changelog
 
-## Sin publicar
+## 0.10.0 — 2026-12-24
+Modelo por rol al repartir entre agentes, finales reabiertas y textos editados por el creador (Frameback posterior a 0.2.0):
+
 - `references/orquestacion.md` § Modelo de cada agente: con reparto, cada subagente se lanza con el modelo de su rol
   (lo procedural con el rápido, el juicio editorial con el más capaz), sube de modelo tras dos fallas de QA, el perfil
   puede cambiarlo y cada ronda anota su modelo y su QA en `estado.md` § Rondas. `SKILL.md` y `templates/perfil.md` lo
