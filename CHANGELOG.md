@@ -1,6 +1,9 @@
 # Changelog
 
-## Sin publicar
+## 0.11.0 — 2026-12-24
+Guías por formato, reglas con destino, retro comprobable, verificador de entregas, QA proporcional y dos colas de
+render (propuestas de la retro de un proyecto con 24 piezas):
+
 - `SKILL.md`, `templates/perfil.md`: guías por formato en `<perfil>/formatos/<tipo>.md` o `<perfil>/formatos/<tipo>/`,
   elegidas por el campo opcional `formato` de `proyecto.json` (o preguntado una vez) y leídas antes de la fase 3 (BL-018).
 - `SKILL.md` § Cómo evolucionan las reglas, `templates/reglas.md`, `references/orquestacion.md`: cada regla tiene destino
@@ -14,6 +17,10 @@
   `voice_qa.py --only <inicio>-<fin>` para limitar el informe de voz a un tramo (BL-021). `scripts/render_lock.py`:
   `--cola largo|corto` (por defecto corto), un lock por cola para que un reel no espere detrás del largo; uso anterior
   compatible (BL-022).
+
+## 0.10.0 — 2026-12-24
+Modelo por rol al repartir entre agentes, finales reabiertas y textos editados por el creador (Frameback posterior a 0.2.0):
+
 - `references/orquestacion.md` § Modelo de cada agente: con reparto, cada subagente se lanza con el modelo de su rol
   (lo procedural con el rápido, el juicio editorial con el más capaz), sube de modelo tras dos fallas de QA, el perfil
   puede cambiarlo y cada ronda anota su modelo y su QA en `estado.md` § Rondas. `SKILL.md` y `templates/perfil.md` lo
