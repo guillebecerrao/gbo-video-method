@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.0 — 2026-12-25
+- Ronda: caché por contenido (BL-037). Todo archivo nuevo de la caché se guarda también en `contenido/<sha256>`; si otra
+  clave ya produjo los mismos bytes, comparten archivo (hardlink) y el nuevo se descarta. `armar` y `mezclar` informan
+  « · N iguales a otro ya guardado». `limpiar` entiende el almacén: borra un archivo solo si ninguna ronda lo enlaza.
+  Sin migración de cachés viejas; las carpetas `.round` existentes no se tocan.
+- Ronda: huella de código más fina para las capas `remotion`. En vez de todo `.ts/.tsx/.js/.css/.json` del proyecto,
+  cubre los archivos que el entry importa de verdad (esbuild del proyecto con metafile), `public/`, la configuración y las
+  versiones de `remotion` y `@remotion/*`; si esbuild falla, vuelve a la huella de todo el proyecto con un aviso. Cambiar
+  la huella invalida una vez las animaciones guardadas en la caché vieja (se rehacen en el siguiente armado).
+
 ## 0.19.0 — 2026-12-25
 - Ronda: pistas de audio en la versión en vivo (BL-036). `audio` de la escena acepta una lista de pistas (`id`, `label`,
   `path`, `clips`, `speed`, `gain` en dB, `group`) más `master` en la raíz; la forma `{path, start}` sigue igual. `group`

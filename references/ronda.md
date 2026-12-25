@@ -336,6 +336,19 @@ distinto: la respuesta vale solo para ese puerto.
 - Borrar una ronda no libera los medios mientras otra ronda o la caché los usen. `python3 scripts/ronda.py limpiar
   edit/rondas` borra de la caché solo lo que ya no enlaza ninguna ronda. Una ronda copiada a otro volumen no cuenta como
   enlace.
+- **Caché por contenido.** Cada archivo nuevo se guarda además en `<caché>/contenido/<sha256[:32]><ext>`. Si otra
+  clave ya había producido exactamente los mismos bytes (las entradas cambian, el resultado no), el archivo de la clave
+  pasa a ser un hardlink al que ya existía y el recién hecho se descarta: el disco guarda una sola copia. `armar` y
+  `mezclar` informan « · N iguales a otro ya guardado». Si el hardlink falla (otro disco), todo sigue como antes. Las
+  cachés y rondas viejas no se migran. `limpiar` cuenta los nombres que la caché misma le da a un archivo (clave y
+  almacén): lo conserva si algo más (una ronda) lo enlaza y, si no, borra todos sus nombres.
+- **Huella del código de Remotion.** La clave de una capa `remotion` lleva la huella del código del entry: el contenido
+  de los archivos que el entry importa de verdad (esbuild del proyecto con `--bundle --metafile`, paquetes de
+  `node_modules` como externos, imágenes, fuentes, audio y video como archivos), todo `public/`, `package.json`,
+  `tsconfig.json`, `remotion.config.*` y las versiones de `remotion` y `@remotion/*`, más las carpetas de `code` como
+  siempre. Un archivo que nadie importa (scripts, datos, pruebas, notas) ya no rehace las animaciones. Si esbuild falla
+  o no está, avisa y la huella cubre todo el proyecto (más amplia: ante la duda, se rehace). Se calcula una vez por entry
+  y por armado.
 
 ## Topes de Frameback
 
