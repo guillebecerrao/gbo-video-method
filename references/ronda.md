@@ -171,7 +171,7 @@ separado en la versión en vivo. Pide la capacidad `live.audio-tracks` (un Frame
   una sola función (`manifest_audio`).
 - *Caída* (Frameback sin la capacidad, o `--pistas no`): `armar` **mezcla las pistas en un solo audio** (AAC como hoy;
   aplica `master`, sin loudnorm), el manifiesto lleva el `audio: {"path"}` de siempre y avisa «Frameback sin
-  live.audio-tracks: audio mezclado en uno». Las casillas de grupos de audio no tienen efecto ahí (avisa). La carpeta
+  live.audio-tracks: audio mezclado en uno». Las casillas de grupos de audio no se pueden mover ahí: se suma lo que diga el `default` de cada opción (avisa). La carpeta
   `.round` guarda `pistas.json` (lo que se horneó; Frameback no lo lee) para poder sellar.
 
 **Volumen por pista (`live.track-volume`).** El creador fija en la página un dB entero por pista (de -24 a +12, def. 0) que

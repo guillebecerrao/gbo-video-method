@@ -916,9 +916,13 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
         # Caída: un Frameback sin `live.audio-tracks` rechaza la lista. Se mezcla todo en un audio (master incluido, sin
         # loudnorm); las casillas de audio no tienen efecto. `pistas.json` queda en la carpeta (Frameback no lo lee) para sellar.
         t0 = time.time()
-        tracks = with_volumes(tracks, volumes)
+        # Las pistas de un grupo cuya opción viene apagada por defecto no se suman, igual que en `mezclar` sin --aplicado.
         if any("group" in t for t in tracks):
-            log("  aviso: las casillas de grupos de audio no tienen efecto en el audio mezclado en uno")
+            log("  aviso: las casillas de grupos de audio no tienen efecto en el audio mezclado en uno "
+                "(se usa el default de cada opción)")
+        tracks = with_volumes(active_tracks(tracks, esc.get("options", []), None), volumes)
+        if not tracks:
+            raise EscenaError("con el default de las opciones no queda ninguna pista que sumar")
         man["audio"] = {"path": link_into(mix_aac(cache, {"master": esc["master"], "tracks": tracks}, esc["duration"]), out)}
         (out / "pistas.json").write_text(json.dumps({**tracks_decl(tracks, esc["master"]), "caida": True},
                                                     ensure_ascii=False, indent=1))
