@@ -198,7 +198,8 @@ siempre (se entrega en alta y «Approve as final» copia ese archivo).
      --final --aplicado <lo mismo que a sellar> --volumen <id>=<dB>…` (`volumes` sale del pedido; ausente = 0), usar ese
      WAV en el render y sellar con `--mezcla edit/mezcla_final.wav`. `sellar` compara pista por pista (`id`, `path`, `clips`,
      `gain`, `master`, tolerancia 1e-6) la mezcla con el manifiesto, filtrado por las opciones aplicadas: `audio_differs` si
-     no coinciden y `volumes_differ` si el volumen de una pista no es el aprobado; después escribe `audioTracks` en el
+     no coinciden (es la comprobación que Frameback hace al entregar: si el `audioTracks` no coincide lo rechaza con
+     `audio_tracks_differ`, PROTOCOL §9.14.5) y `volumes_differ` si el volumen de una pista no es el aprobado; después escribe `audioTracks` en el
      sidecar. Una versión de caída (audio único) también exige `--mezcla`: se compara con lo que horneó la caída (su
      `pistas.json`, volúmenes incluidos) y no se declara `audioTracks`, porque Frameback no compara audio ahí.
   5. `frameback final deliver entregas/<pieza>/<render>.mp4`. El render pasa a final **solo cuando el creador lo aprueba**

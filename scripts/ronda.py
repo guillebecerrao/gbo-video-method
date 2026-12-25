@@ -80,6 +80,9 @@ GAIN_RANGE = (-60.0, 12.0)  # dB: `gain[].dB` y `master`
 SILENCE_DB = -60          # una ganancia <= esto es silencio (ganancia 0)
 VOLUME_RANGE = (-24, 12)  # dB enteros: volumen por pista que fija el creador en la página (`live.track-volume`)
 MIN_SPEED, MAX_SPEED = 0.25, 4.0
+MAX_AUDIO_INPUTS = 32     # entradas de audio de ffmpeg por segundo de versión (PROTOCOL §9.14.5)
+MAX_SKIP = 3.0            # s: dos clips seguidos que saltan hasta esto por su archivo comparten una entrada
+AUDIO_EXTS = {".m4a", ".mp4", ".aac", ".wav", ".mp3"}
 MIX_RATE = 48000
 MIX_VERSION = 1           # sube si cambia la técnica de mezcla: invalida la caché
 
@@ -397,6 +400,9 @@ def check_tracks(esc: dict, rel) -> None:
         if not isinstance(t.get("path"), str):
             raise EscenaError(f"pista {tid}: falta path")
         t["path"] = rel(t["path"])
+        if t["path"].suffix.lower() not in AUDIO_EXTS:
+            raise EscenaError(f"pista {tid}: {t['path'].suffix or 'sin extensión'} no vale; Frameback admite "
+                              f"{', '.join(sorted(AUDIO_EXTS))}")
         if not t["path"].exists():
             raise EscenaError(f"pista {tid}: no existe {t['path']}")
         t["speed"] = _num(t.get("speed", 1), f"pista {tid}: speed", MIN_SPEED, MAX_SPEED)
@@ -435,6 +441,30 @@ def audio_stats(tracks: list[dict]) -> dict:
     clips = [c for t in tracks for c in t["clips"]]
     return {"tracks": len(tracks), "clips": len(clips), "keys": sum(len(t["gain"]) for t in tracks),
             "at_once": simultaneous(clips, key=id) if clips else 0}
+
+
+def audio_input_peak(tracks: list[dict], duration: float) -> int:
+    """Máximo de entradas de audio de ffmpeg que Frameback abre en una ventana de 1 s de la versión. Los clips seguidos de
+    una pista que avanzan por su archivo (el siguiente arranca en `srcStart` >= donde terminó el anterior en la fuente, a
+    no más de MAX_SKIP s) comparten una entrada; cada grupo cuenta una vez en cada ventana [n, n+1) que toca."""
+    n = int(math.ceil(duration)) + 1
+    load = [0] * (n + 1)
+    for t in tracks:
+        groups: list[list[float]] = []   # [start, end] de cada grupo
+        prev = None
+        for c in t["clips"]:
+            if prev is not None:
+                gap = c["srcStart"] - (prev["srcStart"] + (prev["end"] - prev["start"]))
+                if -1e-6 <= gap <= MAX_SKIP + 1e-6:
+                    groups[-1][1] = c["end"]
+                    prev = c
+                    continue
+            groups.append([c["start"], c["end"]])
+            prev = c
+        for a, b in groups:
+            for w in range(int(math.floor(a)), min(n, int(math.ceil(b)))):
+                load[w] += 1
+    return max(load)
 
 
 def check_audio_limits(tracks: list[dict]) -> None:
@@ -490,7 +520,7 @@ def manifest_audio(esc: dict, out: Path) -> dict:
     for t in esc["audio"]:
         link_into(t["path"], out, media_name(t))
         tracks.append({"id": t["id"], "label": t["label"], "path": f"media/{media_name(t)}",
-                       **({"group": t["group"]} if "group" in t else {}), "speed": t["speed"],
+                       **({"group": t["group"]} if "group" in t else {}),
                        "clips": [dict(c) for c in t["clips"]], "gain": [list(g) for g in t["gain"]]})
     return {"audio": tracks, "master": esc["master"]}
 
@@ -596,7 +626,8 @@ def render_mix(audio: dict, duration: float, dst: Path) -> None:
         if (expr := gain_expr(t["gain"])):
             # cuadros de 10 ms: la envolvente escalona cada 10 ms (un cuadro de 1024 muestras sería de 21 ms)
             post = f",asetnsamples=n={SR // 100}:p=0,volume='{expr}':eval=frame:precision=float"
-        if t.get("volume"):   # volumen por pista del creador: ganancia constante además del gain
+        if t.get("volume"):   # volumen por pista del creador: ganancia constante además del gain. Multiplica después de la
+            # envolvente, así que donde el gain es -60 (silencio, ganancia 0) el volumen no lo sube.
             post += f",volume={t['volume']}dB"
         lines.append(f"{''.join(parts)}concat=n={len(parts)}:v=0:a=1{post}[t{ti}]")
         outs.append(f"[t{ti}]")
@@ -659,9 +690,15 @@ def mix_aac(cache: Cache, audio: dict, duration: float) -> Path:
                                                    "-b:a", "192k", str(tmp)]))
 
 
-def use_native_tracks(mode: str, port: int, log=print) -> bool:
+def use_native_tracks(mode: str, port: int, tracks: list[dict] = (), log=print) -> bool:
+    slow = any(abs(t["speed"] - 1) > 1e-9 for t in tracks)
     if mode == "si":
+        if slow:
+            raise EscenaError("speed por pista no existe en Frameback: no se pueden mandar pistas en vivo (usa --pistas no)")
         return True
+    if mode == "auto" and slow:
+        log("  aviso: speed por pista no existe en Frameback: audio mezclado en uno")
+        return False
     if mode == "no":
         log("  audio mezclado en uno (--pistas no)")
         return False
@@ -909,6 +946,9 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
     if options := live_options(esc.get("options", []), layers, tracks if native_tracks else []):
         man["options"] = options
     if tracks and native_tracks:
+        if (n := audio_input_peak(tracks, esc["duration"])) > MAX_AUDIO_INPUTS:
+            raise EscenaError(f"{n} entradas de audio en un mismo segundo: Frameback admite {MAX_AUDIO_INPUTS} "
+                              "(clips seguidos de una pista que saltan hasta 3 s por su archivo comparten una)")
         if volumes:
             log("  aviso: --volumen se ignora con pistas en vivo: lo aplica Frameback")
         man.update(manifest_audio(esc, out))
@@ -1244,7 +1284,9 @@ def main() -> int:
             bad = [(n > MAX_LAYERS, f"pasa el tope de {MAX_LAYERS} capas"), (on > MAX_ON_SCREEN, f"más de {MAX_ON_SCREEN} visibles"),
                    (nk > MAX_KEYS, f"más de {MAX_KEYS} claves"), (na > MAX_ANIMATED, f"más de {MAX_ANIMATED} animándose a la vez")]
             ast = audio_stats(scene_tracks(esc))
-            bad += [(ast["clips"] > MAX_AUDIO_CLIPS, f"más de {MAX_AUDIO_CLIPS} clips de audio"),
+            peak = audio_input_peak(scene_tracks(esc), esc["duration"]) if scene_tracks(esc) else 0
+            bad += [(peak > MAX_AUDIO_INPUTS, f"más de {MAX_AUDIO_INPUTS} entradas de audio en un segundo ({peak})"),
+                    (ast["clips"] > MAX_AUDIO_CLIPS, f"más de {MAX_AUDIO_CLIPS} clips de audio"),
                     (ast["keys"] > MAX_GAIN_KEYS, f"más de {MAX_GAIN_KEYS} claves de gain"),
                     (ast["at_once"] > MAX_CLIPS_AT_ONCE, f"más de {MAX_CLIPS_AT_ONCE} clips de audio a la vez")]
             for b, msg in bad:
@@ -1259,7 +1301,7 @@ def main() -> int:
         if args.out.exists():
             raise EscenaError(f"{args.out} ya existe: una ronda no se reescribe, va en la versión siguiente")
         t = time.time()
-        native = use_native_tracks(args.pistas, args.port) if scene_tracks(esc) else True
+        native = use_native_tracks(args.pistas, args.port, scene_tracks(esc)) if scene_tracks(esc) else True
         cache = Cache(args.cache or default_cache(args.out))
         work = args.out.with_name(args.out.name + ".tmp")   # Frameback no reconoce este nombre: no ve rondas a medias
         man = build(esc, work, args.size or default_size(esc["design"]), cache, args.proxy_h, native_tracks=native,

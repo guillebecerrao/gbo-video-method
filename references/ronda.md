@@ -152,21 +152,25 @@ separado en la versión en vivo. Pide la capacidad `live.audio-tracks` (un Frame
 | `id` | identificador (como el de las casillas), único entre pistas. **Estable**: Frameback guarda por `id` el volumen que fija el creador |
 | `label` | de 1 a 80 caracteres, obligatorio |
 | `group` | opcional, identificador. Entra en `options` igual que el de una capa: una opción puede nombrar grupos de capas, de pistas o de ambos. Pista apagada = no se suma |
-| `path` | relativo a la escena o absoluto; tiene que existir |
+| `path` | relativo a la escena o absoluto; tiene que existir. Solo `.m4a`, `.mp4`, `.aac`, `.wav` o `.mp3` (sin distinguir mayúsculas) |
 | `clips` | lista no vacía, ordenada por `start` y sin solaparse dentro de la pista: `0 <= start < end <= duration`, `srcStart >= 0`. Tiempos en segundos de la versión |
-| `speed` | def. 1 (de 0,25 a 4). La `speed` de la escena **no** se aplica a las pistas: la fuente avanza `speed` s por segundo de versión dentro de cada clip |
+| `speed` | def. 1 (de 0,25 a 4). La `speed` de la escena **no** se aplica a las pistas: la fuente avanza `speed` s por segundo de versión dentro de cada clip. **No existe en Frameback**: no va al manifiesto, y una pista con `speed` ≠ 1 solo se oye mezclada (caída y `mezclar`); con `--pistas si` es un error y con `auto` cae a la mezcla en uno |
 | `gain` | opcional: `[[t, dB], …]`, `t` estrictamente creciente en segundos **de la versión** (no del clip), dB de -60 a +12. Sin `gain`, 0 dB constante |
 
 **Regla de ganancia** (la misma en vivo y en el render): lineal en dB entre claves; antes de la primera y después de la
 última se mantiene su valor; todo valor <= -60 dB es silencio (ganancia 0).
 
-**Topes de Frameback:** 8 pistas, 500 clips y 5000 claves en total, y 8 clips sonando a la vez entre todas las pistas.
-`ronda.py revisar` los cuenta; `armar` los exige.
+**Topes de Frameback (PROTOCOL §9.14.5):** 8 pistas, 500 clips y 5000 claves en total, y 8 clips sonando a la vez entre
+todas las pistas. Además, **como mucho 32 entradas de audio de ffmpeg en un mismo segundo** de la versión: los clips
+seguidos de una pista que avanzan por su archivo comparten una entrada (el siguiente arranca en `srcStart` >= donde
+terminó el anterior en la fuente y a no más de 3 s de ese punto); cada grupo cuenta una vez en cada ventana de 1 s que
+toca, sumando todas las pistas. Muchos clips cortos que saltan hacia atrás dentro de un segundo lo pasan. `ronda.py
+revisar` los cuenta y avisa; `armar` los exige con pistas en vivo (no en la caída).
 
 **`armar --pistas auto|si|no`** (def. `auto`; `--port`, def. 4747). `auto` pregunta `live.audio-tracks` al puerto (ver
 `soporta` más abajo); `si` la da por declarada; `no` fuerza la caída.
 
-- *Con pistas*, el manifiesto lleva `"audio"`: la lista (`id`, `label`, `path` `media/pista-<id>.<ext>`, `group?`, `speed`,
+- *Con pistas*, el manifiesto lleva `"audio"`: la lista (`id`, `label`, `path` `media/pista-<id>.<ext>`, `group?`,
   `clips`, `gain`) y `"master"` al lado, en la raíz. Los archivos se enlazan (hardlink, sin copiar). Este formato está en
   una sola función (`manifest_audio`).
 - *Caída* (Frameback sin la capacidad, o `--pistas no`): `armar` **mezcla las pistas en un solo audio** (AAC como hoy;
@@ -187,12 +191,15 @@ python3 scripts/ronda.py mezclar edit/escena.json -o edit/mezcla_final.wav --fin
   --aplicado music=true --volumen musica=3
 ```
 
+El volumen multiplica después de la envolvente: donde el `gain` es -60 dB (silencio) el volumen no lo sube.
 Suma las pistas a 48 kHz estéreo según clips, `speed` y `gain`, y aplica `master`; sin sidechain ni otra dinámica.
 `--final` añade loudnorm de dos pasadas (-14 LUFS integrados, true peak -1 dBTP): es la mezcla del render en alta
 (24 bits). `--aplicado id=true|false …` (como en `sellar`) deja fuera las pistas cuyo grupo quedó apagado (lo que falta
 usa el `default`); `--volumen id=dB …` suma el volumen aprobado de cada pista. Escribe junto al WAV
 `<nombre>.pistas.json` con lo **sumado**: `master` y, por pista, `id`, `path` (`media/pista-<id>.<ext>`, como en el
-manifiesto), `clips`, `gain` y `volume` (omitido = 0), más `label`, `speed`, `group` y el archivo real. La caché
+manifiesto), `clips`, `gain` y `volume` (omitido = 0), más `label`, `speed`, `group` y el archivo real.
+Frameback rechaza la entrega del render (`frameback final deliver`) con `audio_tracks_differ` si el `audioTracks` del
+sidecar no coincide con el audio declarado de la versión aprobada (PROTOCOL §9.14.5); `sellar` lo comprueba antes. La caché
 (`<carpeta de la escena>/rondas`, o `--cache`) es por contenido: especificación, archivos, duración, `--final` y versión
 del mezclador; una mezcla sin cambios no se rehace. Técnica: por pista, un `concat` de silencios y clips de largo exacto
 en muestras (cada clip con su propio `-ss`), `volume=eval=frame` en cuadros de 10 ms con la envolvente como árbol de
