@@ -193,6 +193,14 @@ siempre (se entrega en alta y «Approve as final» copia ese archivo).
      duración (±0,1 s), tamaño, cortes (si la versión tiene su propio `.timeline.json`) y opciones, y deja el sidecar con
      `renderOf`. Si algo falla, no escribe nada. El render necesita ya su `.timeline.json` junto a él (con los mismos
      cortes, si la versión en vivo tiene el suyo): `sellar` lo completa, no lo crea.
+  4b. **Si la versión tiene pistas de audio** (`audio` como lista, `references/ronda.md` § Pistas de audio): mezclar con
+     las opciones y volúmenes aprobados, `python3 scripts/ronda.py mezclar edit/escena.json -o edit/mezcla_final.wav
+     --final --aplicado <lo mismo que a sellar> --volumen <id>=<dB>…` (`volumes` sale del pedido; ausente = 0), usar ese
+     WAV en el render y sellar con `--mezcla edit/mezcla_final.wav`. `sellar` compara pista por pista (`id`, `path`, `clips`,
+     `gain`, `master`, tolerancia 1e-6) la mezcla con el manifiesto, filtrado por las opciones aplicadas: `audio_differs` si
+     no coinciden y `volumes_differ` si el volumen de una pista no es el aprobado; después escribe `audioTracks` en el
+     sidecar. Una versión de caída (audio único) también exige `--mezcla`: se compara con lo que horneó la caída (su
+     `pistas.json`, volúmenes incluidos) y no se declara `audioTracks`, porque Frameback no compara audio ahí.
   5. `frameback final deliver entregas/<pieza>/<render>.mp4`. El render pasa a final **solo cuando el creador lo aprueba**
      en su revisión.
 - **No confundir con `--preview`:** un preview sin `--borrador` cuenta como alta para Frameback (solo avisa

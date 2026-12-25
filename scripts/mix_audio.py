@@ -8,6 +8,9 @@ Music defaults to the synthesized edit/audio/music_ambient.wav (make_audio.py). 
 is used instead: it starts at --music-offset (pick the section that matches the hook) and gets its own fade-out
 that ends with the video, so the track's own ending never lands under the CTA. Library masters are loud
 (~-9 LUFS): start around --music-db -14 and adjust by ear.
+
+For pieces whose audio is a list of tracks with clips and gain envelopes (live version, references/ronda.md), use
+`ronda.py mezclar escena.json -o mezcla.wav --final` instead: a plain sum with no sidechain.
 """
 
 from __future__ import annotations

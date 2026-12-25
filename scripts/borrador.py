@@ -14,9 +14,11 @@ final solo cuando el creador lo aprueba ahí.
         prepara el sidecar del render en alta para entregarlo: comprueba lo que Frameback va a comprobar, le pone
         `renderOf` y el montaje exacto del borrador, y le quita `quality`; con --render-of los renders lo hacen solos
     python3 scripts/borrador.py sellar entregas/yt/x_y_yt_16x9_v05.mp4 --de entregas/yt/x_y_yt_16x9_v04.round \
-            [--aplicado chapter-pill=true subtitles=false]
+            [--aplicado chapter-pill=true subtitles=false] [--mezcla edit/mezcla_final.wav]
         lo mismo para una versión en vivo aprobada (PROTOCOL §9.9.3): `renderOf` = la carpeta, los cortes de su sidecar
-        y, si el manifiesto trae `options`, las que afirmas haber aplicado al renderizar (`--aplicado`, todas)
+        y, si el manifiesto trae `options`, las que afirmas haber aplicado al renderizar (`--aplicado`, todas). Si la
+        versión tiene pistas de audio, `--mezcla` es la mezcla de `ronda.py mezclar --final` (con su `.pistas.json`):
+        se compara con las pistas del manifiesto y los volúmenes aprobados, y el sidecar declara `audioTracks`
     python3 scripts/borrador.py pedidos <proyecto> [--json]
         los pedidos de render en alta abiertos (`.frameback/drafts.json`, solo lectura)
 
@@ -33,6 +35,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import deliver  # noqa: E402  (junto a este script: scripts/ o la copia en edit/)
+import ronda  # noqa: E402  (las pistas de audio: mismas funciones que arman la versión en vivo y la mezcla)
 
 # PROTOCOL §9.9.2: the montage is the SHA-256 of these keys of the resolved sidecar; quality, renderOf, video,
 # multicam and speakers are not part of it.
@@ -198,6 +201,17 @@ def yes_no(options: dict) -> str:
     return ", ".join(f"{k}={'sí' if v else 'no'}" for k, v in options.items())
 
 
+def approved_request(full: Path, live: Path) -> dict:
+    """The open full-quality request of the live version (the last one), or no_request."""
+    project = find_project(full)
+    requests = [r for r in (open_requests(project) if project else [])
+                if Path(r.get("file") or "").name == live.name]
+    if not requests:
+        raise BorradorError("no_request", f"no hay un pedido abierto de {live.name} en .frameback/drafts.json "
+                                          "(el creador tiene que aprobarla en Frameback)")
+    return requests[-1]
+
+
 def check_options(full: Path, live: Path, manifest: dict, applied: dict | None) -> dict | None:
     """What the render's sidecar must declare in `options`: what the renderer affirms, never filled from the request."""
     ids = [o["id"] for o in manifest.get("options") or []]
@@ -213,13 +227,7 @@ def check_options(full: Path, live: Path, manifest: dict, applied: dict | None) 
         raise BorradorError("invalid_options", "; ".join(
             f"{what} en --aplicado: {', '.join(names)}" for what, names in (("faltan", missing), ("sobran", extra))
             if names))
-    project = find_project(full)
-    requests = [r for r in (open_requests(project) if project else [])
-                if Path(r.get("file") or "").name == live.name]
-    if not requests:
-        raise BorradorError("no_request", f"no hay un pedido abierto de {live.name} en .frameback/drafts.json "
-                                          "(el creador tiene que aprobarla en Frameback)")
-    approved = requests[-1].get("options") or {}
+    approved = approved_request(full, live).get("options") or {}
     if set(approved) != set(ids):
         raise BorradorError("montage_differs", f"las opciones de {live.name} cambiaron desde que se aprobó: "
                                                "hay que aprobarla de nuevo")
@@ -230,7 +238,96 @@ def check_options(full: Path, live: Path, manifest: dict, applied: dict | None) 
     return {i: applied[i] for i in ids}
 
 
-def seal_live(full: Path, live: Path, applied: dict | None = None) -> Path:
+TOL = 1e-6   # Frameback compara los valores de las pistas con esta tolerancia
+
+
+def close(a, b) -> bool:
+    return abs(float(a) - float(b)) <= TOL
+
+
+def same_track(a: dict, b: dict) -> str | None:
+    """What differs between two declared tracks (id, path, clips, gain), or None. `volume` is checked apart."""
+    if a.get("path") != b.get("path"):
+        return f"path {a.get('path')} contra {b.get('path')}"
+    ca, cb = a.get("clips") or [], b.get("clips") or []
+    if len(ca) != len(cb) or any(not all(close(x[k], y[k]) for k in ("start", "end", "srcStart")) for x, y in zip(ca, cb)):
+        return "clips distintos"
+    ga, gb = a.get("gain") or [], b.get("gain") or []
+    if len(ga) != len(gb) or any(not (close(x[0], y[0]) and close(x[1], y[1])) for x, y in zip(ga, gb)):
+        return "gain distinto"
+    return None
+
+
+def mix_declared(mezcla: Path) -> dict:
+    side = mezcla.with_suffix(".pistas.json")
+    if not mezcla.is_file():
+        raise BorradorError("invalid_audio", f"no existe la mezcla {mezcla}")
+    if not side.is_file():
+        raise BorradorError("invalid_audio", f"falta {side.name} junto a {mezcla.name} (lo escribe `ronda.py mezclar`)")
+    decl = read_json(side)
+    if not isinstance(decl.get("tracks"), list):
+        raise BorradorError("invalid_audio", f"{side.name} no declara pistas")
+    if not decl.get("final"):
+        raise BorradorError("invalid_audio", f"{mezcla.name} no es una mezcla --final (el render en alta lleva loudnorm)")
+    return decl
+
+
+def compare_mix(decl: dict, expected: dict, what: str) -> None:
+    """Value by value (id, path, clips, gain, master) of the mix against what the live version declares."""
+    if not close(decl.get("master", 0), expected.get("master", 0)):
+        raise BorradorError("audio_differs", f"master {decl.get('master', 0)} contra {expected.get('master', 0)} de {what}")
+    mine, theirs = {t["id"]: t for t in decl["tracks"]}, {t["id"]: t for t in expected["tracks"]}
+    if set(mine) != set(theirs):
+        raise BorradorError("audio_differs", f"las pistas sumadas son {', '.join(sorted(mine)) or 'ninguna'} y {what} "
+                                             f"declara {', '.join(sorted(theirs)) or 'ninguna'}")
+    for i, t in mine.items():
+        d = same_track(t, theirs[i])
+        if d:
+            raise BorradorError("audio_differs", f"pista {i}: {d} ({what})")
+
+
+def check_audio(full: Path, live: Path, manifest: dict, mezcla: Path | None, applied: dict | None) -> dict | None:
+    """The `audioTracks` the render's sidecar declares, or None. A live version with tracks (manifest `audio` is a list)
+    needs the final mix: its tracks, summed according to the approved options, with `master` and the approved
+    per-track `volumes`. The fallback (single audio + `pistas.json` in the .round folder) is compared with what it baked
+    in, and nothing is declared (Frameback compares no audio there)."""
+    fallback = live / "pistas.json"
+    tracks_in_manifest = isinstance(manifest.get("audio"), list)
+    if not tracks_in_manifest and not fallback.is_file():
+        if mezcla is not None:
+            raise BorradorError("invalid_audio", f"{live.name} no tiene pistas de audio: quita --mezcla")
+        return None
+    if mezcla is None:
+        raise BorradorError("invalid_audio", f"{live.name} tiene pistas de audio: pasa con --mezcla la mezcla final "
+                                             "(`ronda.py mezclar escena.json -o mezcla.wav --final`)")
+    decl = mix_declared(mezcla)
+    if not tracks_in_manifest:
+        baked = read_json(fallback)
+        compare_mix(decl, baked, f"la caída de {live.name}")
+        bt = {t["id"]: t for t in baked["tracks"]}
+        for t in decl["tracks"]:
+            if t.get("volume", 0) != bt[t["id"]].get("volume", 0):
+                raise BorradorError("volumes_differ", f"pista {t['id']}: volumen {t.get('volume', 0)} contra "
+                                                      f"{bt[t['id']].get('volume', 0)} que horneó la caída")
+        return None
+    off = {g for o in manifest.get("options") or [] for g in o["groups"] if applied and not applied.get(o["id"], True)}
+    summed = [t for t in manifest["audio"] if t.get("group") not in off]
+    volumes = approved_request(full, live).get("volumes") or {}
+    expected = {"master": manifest.get("master", 0), "tracks": summed}
+    compare_mix(decl, expected, live.name)
+    mine = {t["id"]: t for t in decl["tracks"]}
+    out = []
+    for t in summed:
+        approved = volumes.get(t["id"], 0)
+        if not close(mine[t["id"]].get("volume", 0), approved):
+            raise BorradorError("volumes_differ", f"pista {t['id']}: la mezcla lleva {mine[t['id']].get('volume', 0)} dB y "
+                                                  f"el creador aprobó {approved} dB")
+        out.append({"id": t["id"], "path": t["path"], "clips": t["clips"], "gain": t.get("gain") or [],
+                    **({"volume": approved} if approved else {})})
+    return {"master": manifest.get("master", 0), "tracks": out}
+
+
+def seal_live(full: Path, live: Path, applied: dict | None = None, mezcla: Path | None = None) -> Path:
     """`full` as the full-quality render of the live version `live` (PROTOCOL §9.9.3). A live version is a draft by
     nature. Frameback computes the montage from the manifest: no hash here. Writes only `full`'s sidecar."""
     full, live = full.resolve(), live.resolve()
@@ -260,8 +357,12 @@ def seal_live(full: Path, live: Path, applied: dict | None = None) -> Path:
                 track = live_side["tracks"][primary_track(live_side)[0]]
                 full_side["tracks"][primary_track(full_side)[0]] = track
         options = check_options(full, live, manifest, applied)
+        audio_tracks = check_audio(full, live, manifest, mezcla, applied)
         full_side.pop("quality", None)
         full_side.pop("options", None)
+        full_side.pop("audioTracks", None)
+        if audio_tracks is not None:
+            full_side["audioTracks"] = audio_tracks
         if options is not None:
             full_side["options"] = options
         full_side["renderOf"] = live.name
@@ -272,15 +373,10 @@ def seal_live(full: Path, live: Path, applied: dict | None = None) -> Path:
 
 
 def parse_applied(pairs: list[str] | None) -> dict | None:
-    if pairs is None:
-        return None
-    out: dict = {}
-    for pair in pairs:
-        name, sep, value = pair.partition("=")
-        if not sep or not name or value not in ("true", "false") or name in out:
-            raise BorradorError("invalid_options", f"--aplicado espera opcion=true|false, sin repetir: {pair!r}")
-        out[name] = value == "true"
-    return out
+    try:
+        return ronda.parse_applied(pairs)
+    except ronda.EscenaError as e:
+        raise BorradorError("invalid_options", str(e))
 
 
 def seal(full: Path, draft: Path) -> Path:
@@ -321,6 +417,9 @@ def main() -> int:
                    help="el borrador (MP4) o la versión en vivo (…_vNN.round) aprobada")
     s.add_argument("--aplicado", nargs="+", action="extend", metavar="OPCION=true|false",
                    help="versión en vivo con opciones: lo que aplicaste al renderizar (todas)")
+    s.add_argument("--mezcla", type=Path, metavar="WAV",
+                   help="versión en vivo con pistas de audio: la mezcla final (`ronda.py mezclar --final`), con su "
+                        ".pistas.json al lado")
     p = sub.add_parser("pedidos", help="pedidos de render en alta abiertos")
     p.add_argument("proyecto", type=Path)
     p.add_argument("--json", action="store_true")
@@ -334,11 +433,11 @@ def main() -> int:
         elif a.cmd == "sellar":
             applied = parse_applied(a.aplicado)
             if deliver.is_round(a.de):
-                seal_live(a.video, a.de, applied)
+                seal_live(a.video, a.de, applied, a.mezcla)
             elif a.de.suffix == deliver.ROUND_EXT:
                 raise BorradorError("cannot_check", f"{a.de.name} no es una versión en vivo (carpeta con manifest.json)")
-            elif applied is not None:
-                raise BorradorError("invalid_options", "--aplicado solo vale con una versión en vivo (.round)")
+            elif applied is not None or a.mezcla is not None:
+                raise BorradorError("invalid_options", "--aplicado y --mezcla solo valen con una versión en vivo (.round)")
             else:
                 seal(a.video, a.de)
             print(f"listo para entregar: frameback final deliver {a.video}")
