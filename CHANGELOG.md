@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0 — 2026-12-24
+- `borrador.py sellar <render> --de <…_vNN.round>` prepara el render en alta de una versión en vivo aprobada (BL-034):
+  comprueba versión, duración, tamaño y cortes, y escribe `renderOf`. Si la versión tiene casillas, `--aplicado
+  opcion=true|false` dice lo que se aplicó al renderizar y se compara con lo aprobado.
+- `borrador.py pedidos` muestra las opciones aprobadas de cada pedido.
+- `gbo_render.py` y `reel_render.py`: `--render-of` con una carpeta `.round` indica usar `borrador.py sellar`.
+- `references/frameback.md` § Revisar en baja y `references/ronda.md`: cómo aprobar una versión en vivo.
+
 ## 0.17.0 — 2026-12-24
 - Ronda: casillas para encender o apagar la píldora de capítulo y los subtítulos en la versión en vivo (BL-032). La
   escena admite `group` en las capas (también en `--extras`) y `options`; `armar` los valida y los pasa al manifiesto.

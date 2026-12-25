@@ -20,8 +20,8 @@ neutro (la **escena**), `scripts/ronda.py` y el archivado de rondas en `deliver.
 4. Con cada ronda de comentarios: cambias las props, el traductor vuelve a escribir la escena y armas `vNN+1`. Lo que
    no cambió sale de la caché, así que una ronda nueva tarda segundos. Lo único que se vuelve a hacer es un clip de
    Remotion cuyas props o código cambiaron, o un subtítulo con texto nuevo.
-5. Al aprobar: render en alta desde las props, como siempre (`references/frameback.md` § Revisar en baja y aprobar en
-   alta).
+5. Al aprobar: render en alta desde las props y sellado con `borrador.py sellar` (`references/frameback.md` § Revisar
+   en baja y aprobar en alta, «Aprobar una versión en vivo»).
 
 Una ronda no se reescribe nunca: si ya existe la carpeta, el script se niega, porque el creador pudo haberla abierto.
 Mientras se arma, la ronda vive en `<…>.round.tmp`; Frameback no reconoce ese nombre, así que nunca ve una ronda a
@@ -211,8 +211,9 @@ render.
 
 **Al aprobar.** `review.final_requested` trae `options` con el valor de cada casilla. El sidecar del render en alta debe
 declarar lo que aplicó (p. ej. `"options": {"chapter-pill": true, "subtitles": false}`, junto a `renderOf`): si falta o
-difiere, `frameback final deliver` lo rechaza (`options_differ`). Ningún script de la skill lo escribe todavía: agrégalo
-al sidecar antes de entregar.
+difiere, `frameback final deliver` lo rechaza (`options_differ`). Lo escribe `borrador.py sellar <render> --de
+<…_vNN.round> --aplicado chapter-pill=true subtitles=false`, con todas las opciones y con lo que de verdad aplicaste al
+renderizar (`references/frameback.md` § Revisar en baja y aprobar en alta).
 
 Un traductor de perfil que ofrezca las mismas casillas usa los mismos `id`. Si sus subtítulos salen de una transcripción
 que el render final no quema, nacen apagados; si el creador los enciende, hay que agregarlos a las props del render.

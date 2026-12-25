@@ -609,6 +609,9 @@ def check_quality_args(ap, args) -> None:
         ap.error("--render-of es el render en alta: no va con --preview ni --borrador")
     if (args.borrador or args.render_of) and getattr(args, "no_timeline", False):
         ap.error("--borrador y --render-of necesitan el sidecar .timeline.json")
+    if args.render_of and args.render_of.suffix == ".round":
+        ap.error("--render-of es para un borrador MP4. Para una versión en vivo, renderiza sin --render-of y sella "
+                 "después: python3 scripts/borrador.py sellar <render> --de <…_vNN.round> [--aplicado opcion=true|false]")
     if args.render_of and not args.render_of.is_file():
         ap.error(f"no existe el borrador {args.render_of}")
 
