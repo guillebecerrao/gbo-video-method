@@ -14,7 +14,7 @@
 // Portada inicial (`cover`/`coverFrames`): no entra en la ronda; el traductor la ignora (la ronda empieza en el contenido) y
 // se pone al renderizar en alta.
 import { LChunk, LongProps } from "./types";
-import { Contexto, Iv, OpcionesComunes, Z, contexto, estiloBurbuja, minus, overlaps, r3, rgba } from "../ronda-comun";
+import { Contexto, Iv, OpcionesComunes, Z, casillas, contexto, estiloBurbuja, minus, overlaps, r3, rgba } from "../ronda-comun";
 import { theme } from "../theme";
 
 export type Opciones = OpcionesComunes;
@@ -26,6 +26,7 @@ export function ronda(props: LongProps, opciones: Opciones = {}) {
   const ctx: Contexto = contexto(props, opciones, { comp: "GboLongform", W: 1920, H: 1080, fpsComp: FPS });
   const { rt, desde, hasta, duration, W, H } = ctx;
   const layers: Record<string, unknown>[] = [];
+  const casilla = casillas(opciones.casillas, { "chapter-pill": props.pildora !== false });
 
   // ── video: una capa, pantalla completa ────────────────────────────────────────────────────────────────────────
   layers.push(ctx.video(props.video, desde, hasta, {}));
@@ -44,7 +45,8 @@ export function ronda(props: LongProps, opciones: Opciones = {}) {
   // ── píldora: still por capítulo ───────────────────────────────────────────────────────────────────────────────
   // Se esconde mientras hay una tarjeta de título o de cierre (ChapterPill hidden={fullDark}).
   const fullDark: Iv[] = props.cards.filter((c) => c.kind === "title" || c.kind === "outro").map((c) => [c.from, c.to]);
-  for (const c of props.chapters) {
+  // Con casillas la píldora va siempre (para poder encenderla); sin ellas, `pildora: false` la deja fuera.
+  for (const c of casilla.on || props.pildora !== false ? props.chapters : []) {
     const mid = (c.start + c.end) / 2;
     minus([[Math.max(c.start, desde), Math.min(c.end, hasta)]], fullDark).forEach(([a, b], k) => {
       if (!(rt(b) > rt(a))) return;
@@ -56,7 +58,7 @@ export function ronda(props: LongProps, opciones: Opciones = {}) {
         L.keys = [{ t: 0, box: [0, 0, W, H], opacity: 1 }, { t: fade, box: [0, 0, W, H], opacity: 1, ease: "linear" },
           { t: r3(rt(b) - rt(a)), box: [0, 0, W, H], opacity: 0, ease: PILL_EASE }];
       }
-      layers.push(L);
+      layers.push({ ...L, ...casilla.grupo("chapter-pill") });
     });
   }
 
@@ -69,11 +71,11 @@ export function ronda(props: LongProps, opciones: Opciones = {}) {
     // glass: papel al 84 % (el desenfoque del fondo, backdrop-filter, no se puede pintar en una imagen) y texto en tinta
     const style = estiloBurbuja(ctx, { weight: 700, size: 44, color: rgba(theme.ink), bg: rgba("rgba(250,250,247,0.84)"),
       radius: 18, pad: [26, 12], yCenter: H - 64 - 34 });
-    if (lines.length) layers.push({ kind: "subs", id: "sub", style, lines, z: Z.encima });
+    if (lines.length) layers.push({ kind: "subs", id: "sub", style, lines, z: Z.encima, ...casilla.grupo("subtitles") });
   }
 
   const escena: Record<string, unknown> = { version: 1, duration, fps: ctx.fps, speed: ctx.speed, design: [W, H],
-    sources: ctx.sources, layers };
+    sources: ctx.sources, layers, ...casilla.opciones(layers) };
   const audio = ctx.audio(null, true);
   if (audio) escena.audio = audio;
   escena.notas = [...ctx.notas,

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.0 — 2026-12-24
+- Ronda: casillas para encender o apagar la píldora de capítulo y los subtítulos en la versión en vivo (BL-032). La
+  escena admite `group` en las capas (también en `--extras`) y `options`; `armar` los valida y los pasa al manifiesto.
+  Los traductores incluidos aceptan la opción `casillas`, apagada por defecto: un Frameback sin soporte de opciones las
+  ignora y dibuja todas las capas. Sin ella, la escena sale como antes.
+- `ronda.py soporta <capacidad> [--port 4747]`: pregunta al Frameback de ese puerto si la declara en `supports`, antes
+  de pedir `casillas`. Puede haber varios servidores vivos con soporte distinto.
+- `GboLongform` acepta `pildora: false` para no dibujar la píldora de capítulo. `references/ronda.md` § Traductores
+  incluidos.
+
 ## 0.16.1 — 2026-12-24
 - Ronda: la caja de cada video se redondea hacia afuera al pasar al tamaño de salida. Antes `x`, `y`, ancho y alto se
   redondeaban por separado y podía asomar 1 px de la tarjeta del fondo a la derecha y abajo de las cámaras.

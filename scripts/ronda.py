@@ -18,6 +18,8 @@ La skill no sabe de composiciones: el traductor de cada composición convierte s
         código que calcula sus cajas) y escribe la escena; esbuild y node del proyecto de Remotion, nada más
 
         --extras <graficos.json>: suma gráficos hechos aparte, que no están en las props
+    python3 scripts/ronda.py soporta live.options [--port 4747]
+        pregunta al Frameback de ese puerto (127.0.0.1) si soporta esa capacidad antes de pedir `casillas`; sale 0 o 1
 
 Requiere ffmpeg/ffprobe; Pillow para subtítulos; npx remotion para capas `remotion`.
 """
@@ -34,6 +36,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 # Topes del contrato de Frameback (BL-169, «Contrato del manifiesto»)
@@ -55,6 +58,12 @@ EASES = {"linear", "inOut"}
 FF = shutil.which("ffmpeg") or "ffmpeg"
 FP = shutil.which("ffprobe") or "ffprobe"
 KINDS = {"video", "image", "clip", "remotion", "subs"}
+# Casillas de la versión (contrato de Frameback §9.14.3): `group` en las capas y `options` en la escena
+IDENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+IDENT_HELP = "de 1 a 64 letras, dígitos, _ . o -, empezando por letra o dígito"
+MAX_OPTIONS = 16
+MAX_GROUPS = 16           # por opción
+MAX_LABEL = 80
 
 
 class EscenaError(Exception):
@@ -161,6 +170,8 @@ def load(path: Path) -> dict:
             raise EscenaError(f"capa {i} ({L.get('id', k)}): start/end inválidos")
         if k == "video" and L["source"] not in esc.get("sources", {}):
             raise EscenaError(f"capa {i}: fuente {L['source']!r} no declarada")
+        if "group" in L and not is_ident(L["group"]):
+            raise EscenaError(f"capa {i} ({L.get('id', k)}): group {L['group']!r} inválido ({IDENT_HELP})")
         if "keys" in L:
             check_keys(L, i)
         if "fit" in L and L["fit"] not in FITS | ({"none"} if k == "video" else set()):
@@ -172,7 +183,68 @@ def load(path: Path) -> dict:
                 L[f] = rel(L[f])
                 if not L[f].exists():
                     raise EscenaError(f"capa {i} ({L.get('id', k)}): no existe {L[f]}")
+    check_options(esc)
     return esc
+
+
+def is_ident(x) -> bool:
+    return isinstance(x, str) and IDENT.fullmatch(x) is not None
+
+
+def check_options(esc: dict) -> None:
+    """`options`: las casillas que el creador puede encender o apagar en la versión en vivo."""
+    if "options" not in esc:
+        return
+    opts = esc["options"]
+    if not isinstance(opts, list):
+        raise EscenaError("options debe ser una lista")
+    if len(opts) > MAX_OPTIONS:
+        raise EscenaError(f"{len(opts)} opciones: Frameback admite {MAX_OPTIONS}")
+    present = {L["group"] for L in esc.get("layers", []) if "group" in L}
+    ids, owner = set(), {}
+    for i, o in enumerate(opts):
+        if not isinstance(o, dict):
+            raise EscenaError(f"opción {i}: debe ser un objeto {{id, label, groups, default}}")
+        oid = o.get("id")
+        if not is_ident(oid):
+            raise EscenaError(f"opción {i}: id {oid!r} inválido ({IDENT_HELP})")
+        if oid in ids:
+            raise EscenaError(f"opción {oid}: id repetido")
+        ids.add(oid)
+        label = o.get("label")
+        if not isinstance(label, str) or not label.strip() or len(label) > MAX_LABEL or not label.isprintable():
+            raise EscenaError(f"opción {oid}: label debe ser un texto de 1 a {MAX_LABEL} caracteres")
+        groups = o.get("groups")
+        if not isinstance(groups, list) or not 1 <= len(groups) <= MAX_GROUPS:
+            raise EscenaError(f"opción {oid}: groups debe ser una lista de 1 a {MAX_GROUPS} grupos")
+        for g in groups:
+            if not is_ident(g):
+                raise EscenaError(f"opción {oid}: grupo {g!r} inválido ({IDENT_HELP})")
+            if owner.get(g) == oid:
+                raise EscenaError(f"opción {oid}: el grupo {g} está repetido")
+            if g in owner:
+                raise EscenaError(f"el grupo {g} está en dos opciones ({owner[g]} y {oid}): va en una sola")
+            owner[g] = oid
+            if g not in present:
+                raise EscenaError(f"opción {oid}: ninguna capa tiene el grupo {g}")
+        if not isinstance(o.get("default"), bool):
+            raise EscenaError(f"opción {oid}: default es obligatorio y va true o false")
+
+
+def live_options(options: list[dict], layers: list[dict]) -> list[dict]:
+    """Las opciones del manifiesto: sin los grupos que se quedaron sin capas (descartadas al armar) ni las opciones
+    que se quedaron sin grupos."""
+    present = {L["group"] for L in layers if "group" in L}
+    out = []
+    for o in options:
+        groups = [g for g in o["groups"] if g in present]
+        gone = [g for g in o["groups"] if g not in present]
+        if gone:
+            what = "se quita la opción" if not groups else "se quitan grupos de la opción"
+            print(f"aviso: {what} {o['id']}: sin capas para {', '.join(gone)}", file=sys.stderr)
+        if groups:
+            out.append({"id": o["id"], "label": o["label"], "groups": groups, "default": o["default"]})
+    return out
 
 
 def check_keys(L: dict, i: int) -> None:
@@ -421,7 +493,10 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
     layers, codes, bundles = [], {}, Bundles()
 
     def motion(L: dict, M: dict) -> dict:
-        """keys, radius y opacity al tamaño de salida (cajas y radio se escalan; t, opacity y ease pasan tal cual)."""
+        """keys, radius y opacity al tamaño de salida (cajas y radio se escalan; t, opacity y ease pasan tal cual);
+        el `group` de la casilla pasa igual."""
+        if "group" in L:
+            M["group"] = L["group"]
         if "keys" in L:
             to_px = sc_video if L["kind"] == "video" else sc
             M["keys"] = [{**kk, "box": to_px(kk["box"])} for kk in L["keys"]]
@@ -475,13 +550,16 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
                 p, (w, h) = sub_png(cache, ln["text"], st, k)
                 layers.append({"kind": "image", "id": f"{L.get('id', 'sub')}-{i:04d}", "path": link_into(p, out),
                                "start": round(ln["start"], 3), "end": round(ln["end"], 3),
-                               "box": [round((W - w) / 2), round(H - bottom - h), w, h], "z": z})
+                               "box": [round((W - w) / 2), round(H - bottom - h), w, h], "z": z,
+                               **({"group": L["group"]} if "group" in L else {})})
 
     layers = drop_invalid(layers, esc["duration"], fps)
     check_limits(esc["duration"], layers)
 
     man = {"version": 1, "duration": esc["duration"], "fps": fps, "size": [W, H], "speed": speed,
            "sources": sources, "layers": layers}
+    if options := live_options(esc.get("options", []), layers):
+        man["options"] = options
     if "audio" in esc:
         man["audio"] = {"path": link_into(audio_cut(cache, esc["audio"], esc["duration"]), out)}
     text = json.dumps(man, ensure_ascii=False, indent=1)
@@ -572,7 +650,8 @@ def add_extras(scene: Path, extras: Path, canvas: tuple[int, int] | None) -> int
             print(f"aviso: {g['id']} dura menos que su ventana; termina en {end} s", file=sys.stderr)
         esc["layers"].append({"kind": "image" if still else "clip", "id": g["id"], "path": str(f), "start": g["start"],
                               "end": end, "z": g.get("z", EXTRAS_Z),
-                              "box": [g["x"] * dw / cw, g["y"] * dh / ch, g["width"] * dw / cw, g["height"] * dh / ch]})
+                              "box": [g["x"] * dw / cw, g["y"] * dh / ch, g["width"] * dw / cw, g["height"] * dh / ch],
+                              **({"group": g["group"]} if "group" in g else {})})
     scene.write_text(json.dumps(esc, ensure_ascii=False))
     return len(rows)
 
@@ -648,6 +727,39 @@ def clean_cache(cache: Path) -> tuple[int, int]:
     return n, b
 
 
+def supports(feature: str, port: int, timeout: float = 2.0) -> tuple[bool, str]:
+    """¿El Frameback que escucha en ese puerto declara `feature` en `supports` de /api/health? (sí/no, motivo). Solo
+    127.0.0.1, sin proxy y sin seguir redirecciones; no decide por número de versión."""
+    url = f"http://127.0.0.1:{port}/api/health"
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args):
+            return None
+
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+        with opener.open(url, timeout=timeout) as r:
+            data = json.loads(r.read(1 << 20))
+    except Exception as e:   # sin servidor, sin respuesta a tiempo, error HTTP, JSON roto…: siempre «no», sin traceback
+        why = " ".join(str(getattr(e, "reason", e)).split())[:200]
+        return False, f"sin respuesta válida de {url} ({why or type(e).__name__})"
+    if not isinstance(data, dict) or data.get("app") != "frameback":
+        return False, f"lo que responde en el puerto {port} no es Frameback"
+    have = data.get("supports")
+    if not isinstance(have, list):
+        return False, "ese Frameback no declara `supports` (anterior a las capacidades)"
+    if feature not in have:
+        return False, f"ese Frameback no declara {feature}"
+    return True, f"el Frameback del puerto {port} declara {feature}"
+
+
+def parse_port(s: str) -> int:
+    port = int(s)
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError("puerto de 1 a 65535")
+    return port
+
+
 def parse_size(s: str) -> tuple[int, int]:
     w, h = (int(v) for v in s.lower().split("x"))
     if w > MAX_SIZE[0] or h > MAX_SIZE[1] or w % 2 or h % 2:
@@ -677,9 +789,16 @@ def main() -> int:
     t.add_argument("--extras", type=Path, help="JSON con gráficos hechos aparte que se suman como capas "
                                                "(lista de {id, file, start, end, x, y, width, height[, z]})")
     t.add_argument("--extras-lienzo", type=parse_size, help="WxH en que están medidas sus cajas (def. design)")
+    s = sp.add_parser("soporta", help="¿el Frameback de ese puerto soporta esa capacidad? (sí: sale 0; no: sale 1)")
+    s.add_argument("capacidad", help="p. ej. live, live.approve, live.options")
+    s.add_argument("--port", type=parse_port, default=4747, help="puerto en 127.0.0.1 (def. 4747)")
     c = sp.add_parser("limpiar", help="borra de la caché lo que ya no usa ninguna ronda")
     c.add_argument("cache", type=Path)
     args = ap.parse_args()
+    if args.cmd == "soporta":
+        ok, why = supports(args.capacidad, args.port)
+        print(f"{'sí' if ok else 'no'}: {why}")
+        return 0 if ok else 1
     if args.cmd == "limpiar":
         n, b = clean_cache(args.cache)
         print(f"caché: {n} archivos sin ronda borrados ({b / 1048576:.0f} MiB)")

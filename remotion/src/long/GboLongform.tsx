@@ -434,7 +434,7 @@ export const GboLongform: React.FC<LongProps> = (props) => {
       {!solo && <OffthreadVideo src={staticFile(props.video)} style={{ width: 1920, height: 1080 }} muted />}
       <Beats beats={props.beats} />
       {props.lowerThirds.map((l, i) => <LowerThird key={i} {...l} />)}
-      {!solo && <ChapterPill chapters={props.chapters} hidden={!!fullDark} />}
+      {!solo && props.pildora !== false && <ChapterPill chapters={props.chapters} hidden={!!fullDark} />}
       {props.cards.map((c, i) => {
         switch (c.kind) {
           case "chapter": return <ChapterCard key={i} card={c} total={total} pillTitle={chTitle(c.n)} />;

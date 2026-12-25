@@ -17,7 +17,7 @@
 // En la ronda los captions van fijos por línea: pierden el resalte azul de la palabra enfática (paper), el atenuado de las
 // palabras aún no dichas (dark), la entrada de 0,12 s y la sombra. Portada (`cover`): no entra en la ronda.
 import { Chunk, GboProps, Split } from "./types";
-import { Contexto, Iv, OpcionesComunes, Z, contexto, esCta, estiloCaption, overlaps, r3 } from "./ronda-comun";
+import { Contexto, Iv, OpcionesComunes, Z, casillas, contexto, esCta, estiloCaption, overlaps, r3 } from "./ronda-comun";
 import { easeInOut } from "./theme";
 
 export type Opciones = OpcionesComunes;
@@ -30,6 +30,7 @@ export function ronda(props: GboProps, opciones: Opciones = {}) {
   const ctx: Contexto = contexto(props, opciones, { comp: "GboVertical", W: 1080, H: 1920, fpsComp: FPS });
   const { rt, desde, hasta, duration, W, H } = ctx;
   const layers: Record<string, unknown>[] = [];
+  const casilla = casillas(opciones.casillas);
   const notas: string[] = [];
 
   // ── video: tramos completos y tramos de split ─────────────────────────────────────────────────────────────────
@@ -106,12 +107,12 @@ export function ronda(props: GboProps, opciones: Opciones = {}) {
     }
     for (const [key, g] of grupos) {
       const lines = ctx.lineas(g.xs, ocultos);
-      if (lines.length) layers.push({ kind: "subs", id: `sub-${key}`, style: estiloCaption(ctx, variant, g.cta, g.y), lines, z: Z.subs });
+      if (lines.length) layers.push({ kind: "subs", id: `sub-${key}`, style: estiloCaption(ctx, variant, g.cta, g.y), lines, z: Z.subs, ...casilla.grupo("subtitles") });
     }
   }
 
   const escena: Record<string, unknown> = { version: 1, duration, fps: ctx.fps, speed: ctx.speed, design: [W, H],
-    sources: ctx.sources, layers };
+    sources: ctx.sources, layers, ...casilla.opciones(layers) };
   const audio = ctx.audio(ctx.resolve(props.video), false);   // el video lleva su audio
   if (audio) escena.audio = audio;
   escena.notas = [...ctx.notas, ...notas,

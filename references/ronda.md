@@ -87,6 +87,7 @@ Los tiempos van en **segundos de la ronda**, es decir, de lo que se ve. Las caja
   "design": [1920, 1080],
   "sources": {"cam1": {"path": "../public/cam1.mp4"}, "pantalla": {"path": "../public/pantalla.mp4"}},
   "audio": {"path": "mezcla.wav", "start": 0},
+  "options": [{"id": "subtitles", "label": "Subtítulos", "groups": ["subtitles"], "default": true}],
   "layers": [
     {"kind": "image", "id": "fondo-duo", "path": "marcos/duo.png", "start": 0, "end": 75.6, "z": 0},
     {"kind": "video", "source": "cam1", "start": 0, "end": 75.6, "srcStart": 12.8,
@@ -98,7 +99,7 @@ Los tiempos van en **segundos de la ronda**, es decir, de lo que se ve. Las caja
     {"kind": "remotion", "id": "tarjeta-2", "entry": "../remotion/src/index.ts", "composition": "Overlay",
      "props": {"card": {"n": 2}}, "frames": [3526, 3620], "code": ["../remotion/src"],
      "start": 72.4, "end": 76.3, "z": 20},
-    {"kind": "subs", "id": "sub", "z": 10,
+    {"kind": "subs", "id": "sub", "z": 10, "group": "subtitles",
      "style": {"font": "fonts/Display-800.ttf", "size": 46, "bottom": 96, "max_chars": 34},
      "words": [{"text": "hola", "start": 0.5, "end": 0.8, "who": "a"}]}
   ]
@@ -112,6 +113,22 @@ Los tiempos van en **segundos de la ronda**, es decir, de lo que se ve. Las caja
 | `clip` | igual que `image`, con un `.mov` ProRes 4444 o un `.webm` VP9 con alfa ya hecho | Igual |
 | `remotion` | `id`, `entry`, `composition`, `props`, `frames` [a,b] (cuadros de la composición), `still?`, `code` (carpetas extra que el entry importa), `speedup` (def. true), `start`, `end`, `box?`, `z` | Renderiza ese tramo con alfa a la escala de la ronda y lo acelera por `speed`; con `"still": true`, un PNG del cuadro `a` que va como `image`. Empaqueta el entry una sola vez por armado. La clave de caché incluye las props, los cuadros y el código |
 | `subs` | `words` [{text,start,end,who}] o `lines` [{text,start,end}]; `style` {`font`, `size`, `color`, `bg`, `radius`, `pad`, `bottom`, `max_chars`, `gap`, `tail`} | Un PNG por línea, centrado abajo. Con `words`, la línea se corta por largo, por pausa o por cambio de hablante |
+
+### Casillas (`group` y `options`)
+
+Para que el creador encienda o apague algo en la página de la versión, sin rearmar: las capas llevan `"group": "<id>"`
+(cualquier `kind`) y la escena trae `"options": [{"id", "label", "groups", "default"}]`. Una capa se dibuja si no tiene
+grupo, si ninguna opción nombra su grupo o si su opción está encendida. Solo cambia la imagen, nunca el audio.
+
+- Hasta 16 opciones. `id` y cada grupo: de 1 a 64 letras, dígitos, `_ . -`, empezando por letra o dígito; los `id` no se
+  repiten. `label`: de 1 a 80 caracteres. `groups`: de 1 a 16, sin repetir, cada uno presente en alguna capa y en una sola
+  opción. `default`: `true` o `false`, obligatorio.
+- Los topes de Frameback se miden con todo encendido.
+- `armar` pasa `group` y `options` al manifiesto. Si descarta todas las capas de un grupo, lo quita de su opción (y la
+  opción, si se queda sin grupos), con aviso. Una escena sin ellos produce el mismo manifiesto de siempre.
+- Con `--extras`, cada gráfico admite `"group"`.
+- Lo que el creador marca se conserva en las versiones siguientes mientras el `id` se repita; `frameback show` lo informa
+  en `options`. La versión siguiente y el render en alta parten de esa elección.
 
 ### Cajas animadas (`keys`)
 
@@ -172,8 +189,50 @@ quieto (píldora de capítulo, píldora de tema) va como still.
 | `audio` | `{"path", "start"?}` mezcla ya hecha (`start` = segundo del archivo que corresponde al 0 de las props) o `false`. Sin esto, `GboVertical` y `GboMontage` usan el audio de su video; `GboLongform` y `GboReel` lo silencian y la ronda sale muda, con aviso en `notas` |
 | `subs` | `false` quita los subtítulos |
 | `tipografia` | `.ttf` de los subtítulos (Pillow lo necesita), o mapa peso → ruta (`{"700": …, "800": …}`). Def.: `<proyecto>/fonts/<Familia>-<peso>.ttf` |
+| `casillas` | `true`, o `{"chapter-pill": bool, "subtitles": bool}` para forzar el valor inicial: casillas en la página de la versión (ver abajo). Def. `false`: la escena sale como siempre. **Antes de pasarla, corre `ronda.py soporta live.options`** |
 | `unir` | ventana mínima entre clips de gráficos, en s de props (def. 1) |
 | `zooms` | solo `GboMontage`: `false` deja el video fijo, sin punch-zoom |
+
+**Casillas y prop `pildora`.** Con `casillas`, los traductores ponen `group` en las capas y declaran solo las opciones
+que tengan capas:
+
+| `id` | Texto | Quién la trae | Valor inicial |
+|---|---|---|---|
+| `chapter-pill` | Píldora de capítulo | `GboLongform` | encendida salvo `pildora: false` en las props |
+| `subtitles` | Subtítulos | los cuatro traductores | encendida (salen de `props.captions`) |
+
+Con `casillas`, la píldora va siempre en la ronda, aunque las props digan `pildora: false`, para poder encenderla. Sin
+`casillas` y con `pildora: false`, no va. La píldora de tema de `GboReel` no tiene casilla.
+
+`GboLongform` acepta la prop `pildora` (def. encendida; `false` no dibuja la píldora de capítulo), así el render en alta
+respeta lo elegido: `pildora` según la casilla y `captions: []` si se apagaron los subtítulos. La prop quita la píldora
+persistente; la que la tarjeta de capítulo forma al salir es parte de esa transición y sigue igual, en la ronda y en el
+render.
+
+**Al aprobar.** `review.final_requested` trae `options` con el valor de cada casilla. El sidecar del render en alta debe
+declarar lo que aplicó (p. ej. `"options": {"chapter-pill": true, "subtitles": false}`, junto a `renderOf`): si falta o
+difiere, `frameback final deliver` lo rechaza (`options_differ`). Ningún script de la skill lo escribe todavía: agrégalo
+al sidecar antes de entregar.
+
+Un traductor de perfil que ofrezca las mismas casillas usa los mismos `id`. Si sus subtítulos salen de una transcripción
+que el render final no quema, nacen apagados; si el creador los enciende, hay que agregarlos a las props del render.
+
+**Preguntar antes: `ronda.py soporta`.** Un Frameback sin soporte de opciones las ignora y **dibuja todas las capas**;
+por eso `casillas` va apagado por defecto. `traducir` y `armar` no consultan ningún servidor: quien edita pregunta al
+puerto donde va a abrir la versión.
+
+```bash
+python3 scripts/ronda.py soporta live.options --port 4747
+```
+
+Consulta `http://127.0.0.1:<puerto>/api/health` (2 s de espera, sin proxy). Dice «sí» y sale con 0 solo si contesta un
+Frameback cuya lista `supports` incluye lo pedido; si no, dice «no» con el motivo y sale con 1. No mira el número de
+versión. Valores conocidos: `live`, `live.approve`, `live.options`. Puede haber varios servidores vivos con soporte
+distinto: la respuesta vale solo para ese puerto.
+
+- **Si dice «sí»**, pasa `casillas`.
+- **Si dice «no»**, no pases `casillas`, ni pidas como capas los subtítulos que solo iban para esa casilla (los que el
+  render final no lleva): se verían siempre.
 
 **Cómo se traduce cada cosa.**
 
