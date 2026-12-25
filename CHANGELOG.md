@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.1 — 2026-12-25
+- La plantilla de Remotion trae una marca neutra de relleno (colores, tipografías y monograma) en lugar de la del autor.
+  Reemplázala por la tuya en tu perfil; las copias que ya viven en un perfil no cambian.
+- Se quitan de `theme` los acentos `sakura` y `verde`, que ningún componente usaba.
+- Portada y miniatura: más interlínea en el título, para que el resaltado no pise la línea de arriba.
+- Ejemplos genéricos en la documentación.
+
 ## 0.18.0 — 2026-12-24
 - `borrador.py sellar <render> --de <…_vNN.round>` prepara el render en alta de una versión en vivo aprobada (BL-034):
   comprueba versión, duración, tamaño y cortes, y escribe `renderOf`. Si la versión tiene casillas, `--aplicado
@@ -94,7 +101,7 @@ render (propuestas de la retro de un proyecto con 24 piezas):
   elegidas por el campo opcional `formato` de `proyecto.json` (o preguntado una vez) y leídas antes de la fase 3 (BL-018).
 - `SKILL.md` § Cómo evolucionan las reglas, `templates/reglas.md`, `references/orquestacion.md`: cada regla tiene destino
   `perfil`, `formato:<tipo>` o `proyecto`; ante «guarda esto» se pregunta si no es obvio y se escribe en el momento con
-  valores exactos (BL-019, pedido de Guillermo).
+  valores exactos (BL-019).
 - `scripts/extraer_comentarios.py` (retro de la fase 9: reúne lo que el creador escribió en todas las revisiones, con
   `anteriores/`, y marca lo que pidió guardar) y `scripts/verificar_entrega.py` (antes de entregar: portada declarada
   contra el primer cuadro, tiempos de los sidecars y comentarios sin cerrar; con fallas no se entrega). `SKILL.md`,
@@ -110,7 +117,7 @@ Modelo por rol al repartir entre agentes, finales reabiertas y textos editados p
 - `references/orquestacion.md` § Modelo de cada agente: con reparto, cada subagente se lanza con el modelo de su rol
   (lo procedural con el rápido, el juicio editorial con el más capaz), sube de modelo tras dos fallas de QA, el perfil
   puede cambiarlo y cada ronda anota su modelo y su QA en `estado.md` § Rondas. `SKILL.md` y `templates/perfil.md` lo
-  enlazan (BL-017, pedido de Guillermo).
+  enlazan (BL-017).
 - `references/frameback.md`, `references/orquestacion.md`: qué hacer con `review.final_reopened` y `review.final_kept`
   (Frameback posterior a 0.2.0, PROTOCOL §9.9.1; opcionales) y opciones de audio comparables en un mismo mensaje (BL-015).
 - `references/frameback.md`, `references/pedidos.md`, `references/orquestacion.md`: textos editados por el creador
@@ -118,7 +125,7 @@ Modelo por rol al repartir entre agentes, finales reabiertas y textos editados p
   `picked` y se cierra con `done` o `declined` (BL-016).
 
 ## 0.9.0 — 2026-12-19
-La sesión principal reparte la edición entre agentes (BL-014, pedido de Guillermo; diseño contrastado con una sesión real
+La sesión principal reparte la edición entre agentes (BL-014; diseño contrastado con una sesión real
 de un video de 100 minutos y 11 reels):
 
 - `references/orquestacion.md`: orquestador, base común, un agente por pieza y por ronda, buscador de reels y QA aparte;
@@ -135,14 +142,14 @@ de un video de 100 minutos y 11 reels):
   reemplaza las notas sobre 0.1.x y clones de `main`.
 
 ## 0.8.1 — 2026-12-18
-Pedidos tomados solos mientras la sesión está abierta (BL-013, pedido de Guillermo 2026-12-18):
+Pedidos tomados solos mientras la sesión está abierta (BL-013):
 
 - `scripts/pedidos.py watch [--every 5] [--include-existing]`: imprime una línea JSON por cada pedido nuevo pendiente
   (para la herramienta Monitor); solo lee, sin dependencias.
 - `references/pedidos.md` paso 7 y `SKILL.md`: al abrir la sesión, dejar `pedidos.py watch` en Monitor y atender cada
   pedido nuevo sin esperar a que el creador lo pida; no depende del aviso en vivo de la revisión.
 
-Fix (BL-012, prueba real de Guillermo 2026-12-18):
+Fix (BL-012, prueba real):
 
 - `references/pedidos.md` paso 6 y `SKILL.md`: después de entregar un video por un pedido, abrir su revisión y dejar
   `frameback watch` corriendo en Monitor (y atender los comentarios ya pendientes); sin eso, los comentarios desde el
@@ -309,7 +316,7 @@ script sidecar.
 
 - Naming convention (`references/nombres.md`, with a checkable regex aligned with Frameback PROTOCOL §9.3,
   `ASSET_NAME_RE`): project folder `YYYY-MM-DD_topic_situation` (recording date, the planned one until recording;
-  rename at ingest only before the first delivery; broad topic such as `ia`, `marca-personal`, `builderia`); files
+  rename at ingest only before the first delivery; broad topic such as `ia`, `marca-personal`, `viajes`); files
   without date `<topic>_<situation>_<format>[_<artifact>][_<variant>]_<vNN|final>.<ext>`, format `reel|yt|feed`;
   several pieces of one format all use `<format>-<N>-<slug>` from 1 (`reel-1-hook`, `reel-2-backstage`); two-digit
   `vNN`, lowercase extension, sidecars share the stem. `_final` is written only by Frameback on approval, without

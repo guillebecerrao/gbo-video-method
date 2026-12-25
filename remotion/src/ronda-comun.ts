@@ -213,7 +213,7 @@ export const esCta = (c: { cta?: boolean; words: { text: string }[] }) =>
 export function estiloCaption(ctx: Contexto, variant: "paper" | "dark", cta: boolean, yCenter: number) {
   if (variant === "dark") {
     return estiloBurbuja(ctx, { weight: 800, size: 58, color: rgba(cta ? theme.ink : theme.paper),
-      bg: cta ? rgba(theme.naranjo) : rgba("rgba(16,20,24,0.88)"), radius: 20, pad: [28, 21], yCenter });
+      bg: cta ? rgba(theme.naranjo) : rgba("rgba(24,24,27,0.88)"), radius: 20, pad: [28, 21], yCenter });
   }
   return estiloBurbuja(ctx, { weight: 700, size: 60, color: rgba(theme.ink), bg: rgba(cta ? theme.naranjo : theme.paperSoft),
     radius: 28, pad: [36, 23], yCenter });

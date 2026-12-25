@@ -78,7 +78,7 @@ export function ronda(props: ReelProps, opciones: Opciones = {}) {
   if (opciones.subs !== false && props.captions.length) {
     const lines = ctx.lineas(props.captions.map((c) => ({ text: c.words.map((w) => w.text).join(" "), start: c.start, end: c.end })),
       [[props.end.from + 0.3, 1e9]]);   // GboReel los oculta desde end.from + 0,3
-    const style = estiloBurbuja(ctx, { weight: 800, size: 58, color: rgba(theme.paper), bg: rgba("rgba(16,20,24,0.88)"),
+    const style = estiloBurbuja(ctx, { weight: 800, size: 58, color: rgba(theme.paper), bg: rgba("rgba(24,24,27,0.88)"),
       radius: 20, pad: [28, 21], yCenter: 1310 });   // CAP_Y de GboReel
     if (lines.length) layers.push({ kind: "subs", id: "sub", style, lines, z: Z.subs, ...casilla.grupo("subtitles") });
   }

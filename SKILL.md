@@ -102,7 +102,7 @@ Cuando el creador diga "nuevo video", "video nuevo con gbo-video" o describa una
 1. **Ubicación:** crear el proyecto dentro de la carpeta donde está abierto Claude Code o en la
    raíz de proyectos del perfil. Si la carpeta actual ya parece un proyecto (tiene `proyecto.json`, `brief.md`,
    `guion_snapshot.md` o `raw/`), preguntar antes de crear otro dentro.
-2. **Nombre de carpeta:** `AAAA-MM-DD_topico_situacion` con la fecha de grabación (la prevista si aún no se graba; si cambia, renombrar al ingerir, solo antes de la primera entrega), un tópico amplio (`ia`, `marca-personal`, `builderia`) y 2–4 palabras de la situación, en minúsculas y sin tildes ni ñ (ver `references/nombres.md`). Proponerlo y aceptar el que prefiera el creador.
+2. **Nombre de carpeta:** `AAAA-MM-DD_topico_situacion` con la fecha de grabación (la prevista si aún no se graba; si cambia, renombrar al ingerir, solo antes de la primera entrega), un tópico amplio (`ia`, `marca-personal`, `viajes`) y 2–4 palabras de la situación, en minúsculas y sin tildes ni ñ (ver `references/nombres.md`). Proponerlo y aceptar el que prefiera el creador.
 3. **Estructura:** crear `proyecto.json` (desde `templates/proyecto.json`, si falta: `name` = `<topico>_<situacion>`,
    `created` = fecha de la carpeta, `pieces` = las piezas del brief en el orden en que se declaran, p. ej.
    `[{"id": "yt"}, {"id": "reel-1-hook"}, {"id": "reel-2-consejo"}]`, o `[{"id": "reel"}]` si es un solo reel; ids

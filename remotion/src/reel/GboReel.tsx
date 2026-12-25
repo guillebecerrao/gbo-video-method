@@ -19,8 +19,8 @@ const INFO_Y = 640;
 const TAG_Y = 1060;
 const CAP_Y = 1310;
 const COL_W = 500;
-const shadow = "0 14px 40px rgba(16,20,24,0.28), 0 2px 6px rgba(16,20,24,0.10)";
-const paper: React.CSSProperties = { background: "rgba(250,250,247,0.95)", boxShadow: shadow };
+const shadow = "0 14px 40px rgba(24,24,27,0.28), 0 2px 6px rgba(24,24,27,0.10)";
+const paper: React.CSSProperties = { background: "rgba(248,249,250,0.95)", boxShadow: shadow };
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 const useTime = () => {
   const frame = useCurrentFrame();
@@ -47,10 +47,10 @@ const Hook: React.FC<{ h: ReelProps["hook"] }> = ({ h }) => {
   const exit = ramp(t, h.to, h.to + 0.5, Easing.bezier(0.65, 0, 0.35, 1));
   return (
     <AbsoluteFill>
-      <AbsoluteFill style={{ background: `rgba(16,20,24,${0.74 * (1 - exit)})` }} />
+      <AbsoluteFill style={{ background: `rgba(24,24,27,${0.74 * (1 - exit)})` }} />
       <div style={{ position: "absolute", left: M, right: M, top: 600, opacity: 1 - exit,
         transform: `translateY(${-90 * exit}px) scale(${1 - 0.1 * exit})`, transformOrigin: "top left" }}>
-        <div style={{ ...kicker(26, "rgba(250,250,247,0.72)"), opacity: ramp(t, h.from, h.from + 0.4) }}>{h.kicker}</div>
+        <div style={{ ...kicker(26, "rgba(248,249,250,0.72)"), opacity: ramp(t, h.from, h.from + 0.4) }}>{h.kicker}</div>
         <div style={{ marginTop: 22 }}>
           {h.lines.map((line, li) => {
             const q = sp(h.from + 0.1 + 0.08 * li, { damping: 20, stiffness: 160 });
@@ -174,9 +174,9 @@ const Captions: React.FC<{ chunks: RChunk[]; hideFrom: number }> = ({ chunks, hi
   return (
     <div style={{ position: "absolute", left: 130, width: 820, top: CAP_Y, display: "flex", justifyContent: "center",
       transform: `translateY(calc(-50% + ${(1 - q) * 10}px))`, opacity: Math.min(q * 2, 1) }}>
-      <div style={{ background: "rgba(16,20,24,0.88)", borderRadius: 20, padding: "14px 28px 18px",
+      <div style={{ background: "rgba(24,24,27,0.88)", borderRadius: 20, padding: "14px 28px 18px",
         textAlign: "center", fontFamily: theme.sans, fontWeight: 800, fontSize: 58, lineHeight: 1.18,
-        letterSpacing: -0.8, color: theme.paper, boxShadow: "0 10px 30px rgba(16,20,24,0.35)" }}>
+        letterSpacing: -0.8, color: theme.paper, boxShadow: "0 10px 30px rgba(24,24,27,0.35)" }}>
         {c.words.map((w, i) => {
           const said = t >= w.start - 0.03;
           return (
@@ -194,7 +194,7 @@ const Captions: React.FC<{ chunks: RChunk[]; hideFrom: number }> = ({ chunks, hi
 
 // ---------------------------------------------------------------- end card --
 const Cursor: React.FC = () => (
-  <svg width="56" height="56" viewBox="0 0 24 24" style={{ filter: "drop-shadow(0 4px 8px rgba(16,20,24,0.35))" }}>
+  <svg width="56" height="56" viewBox="0 0 24 24" style={{ filter: "drop-shadow(0 4px 8px rgba(24,24,27,0.35))" }}>
     <path d="M5 3l14 8.2-6.1 1.4 3.6 6.6-2.7 1.4-3.5-6.6L5 18.6z" fill={theme.ink} stroke={theme.paper}
       strokeWidth="1.4" strokeLinejoin="round" />
   </svg>
@@ -239,17 +239,17 @@ export const EndCard: React.FC<{ e: ReelProps["end"] }> = ({ e }) => {
           })}
         </div>
         {/* CTA: loud first, then calm (the accent moves to the URL) */}
-        <div style={{ marginTop: 56 - 16 * calm, background: `rgba(224,140,74,${1 - calm})`, color: theme.ink,
+        <div style={{ marginTop: 56 - 16 * calm, background: `rgba(245,165,36,${1 - calm})`, color: theme.ink,
           fontFamily: theme.sans, fontWeight: 800, fontSize: 64 - 14 * calm, borderRadius: 30,
           padding: `${22 - 14 * calm}px ${52 - 40 * calm}px`, transform: `scale(${0.6 + 0.4 * pop})`,
-          opacity: Math.min(pop * 2, 1), boxShadow: `0 18px 50px rgba(224,140,74,${0.28 * (1 - calm)})` }}>{e.cta}</div>
+          opacity: Math.min(pop * 2, 1), boxShadow: `0 18px 50px rgba(245,165,36,${0.28 * (1 - calm)})` }}>{e.cta}</div>
         {/* URL field: typed, then clicked */}
         <div style={{ position: "relative", marginTop: 34, opacity: Math.min(field * 1.5, 1),
           transform: `translateY(${(1 - field) * 30}px) scale(${1 - 0.03 * press})` }}>
           <div style={{ display: "flex", alignItems: "center", gap: 18, width: 760, height: 124, boxSizing: "border-box",
             padding: "0 16px 0 30px", borderRadius: 62, background: theme.paper,
             border: `4px solid ${lit ? theme.naranjo : theme.ink}`,
-            boxShadow: lit ? "0 16px 44px rgba(224,140,74,0.35)" : "0 16px 44px rgba(16,20,24,0.16)" }}>
+            boxShadow: lit ? "0 16px 44px rgba(245,165,36,0.35)" : "0 16px 44px rgba(24,24,27,0.16)" }}>
             <Globe color={theme.inkMuted} />
             <div style={{ flex: 1, fontFamily: theme.mono, fontWeight: 500, fontSize: 54, color: theme.ink,
               letterSpacing: "-0.01em", whiteSpace: "nowrap" }}>

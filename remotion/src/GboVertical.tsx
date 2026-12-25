@@ -19,7 +19,7 @@ export const GboVertical: React.FC<GboProps> = (props) => {
   if (props.ronda === "fin") return <AbsoluteFill>{props.end && <EndCard e={props.end} />}</AbsoluteFill>;   // live round: end card alone
   const solo = props.ronda === "graficos";   // live round: designed graphics only (no end card), over a transparent background
   return (
-    <AbsoluteFill style={solo ? undefined : { backgroundColor: "#101418" }}>
+    <AbsoluteFill style={solo ? undefined : { backgroundColor: "#18181B" }}>
       {!solo && <div style={{ position: "absolute", left: 0, top: 0, width: 1080, height: videoH,
         overflow: "hidden" }}>
         <OffthreadVideo src={staticFile(props.video)} style={{

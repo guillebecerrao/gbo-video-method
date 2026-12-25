@@ -69,7 +69,7 @@ export function ronda(props: LongProps, opciones: Opciones = {}) {
     const lines = ctx.lineas(props.captions.map((c: LChunk) => ({ text: c.words.map((w) => w.text).join(" "),
       start: c.start, end: c.end })), cubierto);
     // glass: papel al 84 % (el desenfoque del fondo, backdrop-filter, no se puede pintar en una imagen) y texto en tinta
-    const style = estiloBurbuja(ctx, { weight: 700, size: 44, color: rgba(theme.ink), bg: rgba("rgba(250,250,247,0.84)"),
+    const style = estiloBurbuja(ctx, { weight: 700, size: 44, color: rgba(theme.ink), bg: rgba("rgba(248,249,250,0.84)"),
       radius: 18, pad: [26, 12], yCenter: H - 64 - 34 });
     if (lines.length) layers.push({ kind: "subs", id: "sub", style, lines, z: Z.encima, ...casilla.grupo("subtitles") });
   }

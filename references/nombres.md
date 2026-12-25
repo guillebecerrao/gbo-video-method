@@ -10,7 +10,7 @@ nombres. Si alguna vez difieren, **manda §9.3**.
 `AAAA-MM-DD_topico_situacion/`
 - **Fecha de grabación** (no de edición ni de publicación). Si aún no se graba, la prevista. Si la grabación cambia
   de día, se renombra la carpeta al ingerir el material, **solo antes de la primera entrega**; después no se toca.
-- **Tópico amplio**, pocos y estables: `ia`, `marca-personal`, `builderia`…
+- **Tópico amplio**, pocos y estables: `ia`, `marca-personal`, `viajes`…
 - **Situación**: 2–4 palabras de qué pasó o de qué trata: `charla-agentes`, `ministra-ciencia-evento`.
 - Ej.: `2026-11-20_ia_charla-agentes/`
 
