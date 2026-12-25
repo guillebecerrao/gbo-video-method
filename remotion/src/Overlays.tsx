@@ -32,7 +32,7 @@ export const LowerThird: React.FC<{ name: string; title: string; from: number; t
     <div style={{ position: "absolute", left: 64, top: 300, opacity: p,
       transform: `translateX(${(1 - p) * -40}px)` }}>
       <div style={{ background: theme.paperSoft, borderRadius: 22, padding: "24px 34px 26px",
-        boxShadow: "0 10px 30px rgba(16,20,24,0.25)" }}>
+        boxShadow: "0 10px 30px rgba(24,24,27,0.25)" }}>
         <Mark size={30} />
         <div style={{ fontFamily: theme.sans, color: theme.ink, fontSize: 52, fontWeight: 800,
           letterSpacing: -1, marginTop: 12 }}>{name}</div>
@@ -89,7 +89,7 @@ export const SplitPanel: React.FC<{ split: Split }> = ({ split }) => {
   );
 };
 
-// Title card in the serif voice (manual: Newsreader for titles, italics for emphasis).
+// Title card in the serif voice (italics for emphasis).
 export const TitleCard: React.FC<{ text: string; kicker?: string; from: number; to: number }> = (
   { text, kicker: k, from, to },
 ) => {
@@ -101,7 +101,7 @@ export const TitleCard: React.FC<{ text: string; kicker?: string; from: number; 
       justifyContent: "center", opacity: p }}>
       <div style={{ background: theme.paperSoft, borderRadius: 36, padding: "38px 72px 44px",
         textAlign: "center", transform: `scale(${0.9 + 0.1 * easeOut((t - from) / 0.35)})`,
-        boxShadow: "0 14px 40px rgba(16,20,24,0.3)" }}>
+        boxShadow: "0 14px 40px rgba(24,24,27,0.3)" }}>
         {k && <div style={{ ...kicker(30, theme.inkMuted), marginBottom: 14 }}>{k}</div>}
         <div style={{ fontFamily: theme.serif, fontStyle: "italic", fontWeight: 400, color: theme.azul,
           fontSize: 128, lineHeight: 1, letterSpacing: -2 }}>{text}</div>

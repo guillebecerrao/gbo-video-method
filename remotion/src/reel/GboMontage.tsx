@@ -6,7 +6,7 @@ import { easeInOut, easeOut, kicker, theme } from "../theme";
 
 // Montage reel (music-led, often with an object as protagonist). Props come from scripts/reel_render.py.
 // Over a cut already made: captions (paper style, same as GboVertical / pilot), spec cards
-// (kicker Archivo 600 + Newsreader italic title on a paper card), eased punch-zooms and
+// (sans kicker + serif italic title on a paper card), eased punch-zooms and
 // short white flashes on hits. Effects are props, so each one has a reason in the EDL.
 export type SpecCard = { from: number; to: number; kicker: string; title: string; side?: "left" | "right" };
 export type Zoom = { from: number; to: number; s0: number; s1: number; ox?: number; oy?: number };
@@ -39,7 +39,7 @@ const Card: React.FC<{ c: SpecCard; t: number }> = ({ c, t }) => {
     }}>
       <div style={{
         background: theme.paperSoft, borderRadius: 22, padding: "26px 40px 30px",
-        boxShadow: "0 12px 34px rgba(16,20,24,0.30)", borderLeft: right ? undefined : `8px solid ${theme.azul}`,
+        boxShadow: "0 12px 34px rgba(24,24,27,0.30)", borderLeft: right ? undefined : `8px solid ${theme.azul}`,
         borderRight: right ? `8px solid ${theme.azul}` : undefined, textAlign: right ? "right" : "left",
       }}>
         <div style={kicker(30, theme.inkMuted)}>{c.kicker}</div>

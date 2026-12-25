@@ -6,7 +6,7 @@
 <render> is the video or audio WITHOUT music (gbo_render.py output before mix_audio.py, or the voice stem): music fills
 the holes and hides them. The map lists what should be heard, in seconds; segments may overlap (several speakers):
 
-    {"segments": [{"src": "../audio/guille_raw.wav", "start": 12.4, "end": 20.1, "at": 0.0, "speed": 1.0}]}
+    {"segments": [{"src": "../audio/voz_raw.wav", "start": 12.4, "end": 20.1, "at": 0.0, "speed": 1.0}]}
 
 `src` must be the ORIGINAL track, never one already gated or denoised: that is what hides the loss.
 `lost`: the original has voice and the render is --drop dB below the usual level of that segment for --min seconds.

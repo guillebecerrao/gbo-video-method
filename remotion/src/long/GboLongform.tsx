@@ -12,9 +12,9 @@ import { Band, Beat, Book, Card, Chapter, LChunk, LongProps, Quote, Stat } from 
 // chapter separator collapses into the persistent chapter pill (one gesture, always in sync).
 
 const SIDE_X = 76;
-const shadow = "0 18px 50px rgba(16,20,24,0.28), 0 2px 8px rgba(16,20,24,0.12)";
+const shadow = "0 18px 50px rgba(24,24,27,0.28), 0 2px 8px rgba(24,24,27,0.12)";
 const glass: React.CSSProperties = {
-  background: "rgba(250,250,247,0.84)", backdropFilter: "blur(18px) saturate(1.2)",
+  background: "rgba(248,249,250,0.84)", backdropFilter: "blur(18px) saturate(1.2)",
   WebkitBackdropFilter: "blur(18px) saturate(1.2)", boxShadow: shadow,
 };
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
@@ -50,7 +50,7 @@ const Pill: React.FC<{ n: number; total: number; title: string; style?: React.CS
       <div style={{ display: "flex", gap: 3, marginTop: 6 }}>
         {Array.from({ length: total }, (_, i) => (
           <div key={i} style={{ width: 14, height: 3, borderRadius: 2,
-            background: i + 1 < n ? "rgba(16,20,24,0.35)" : i + 1 === n ? theme.azul : "rgba(16,20,24,0.12)" }} />
+            background: i + 1 < n ? "rgba(24,24,27,0.35)" : i + 1 === n ? theme.azul : "rgba(24,24,27,0.12)" }} />
         ))}
       </div>
     </div>
@@ -136,7 +136,7 @@ const TitleCard: React.FC<{ card: Extract<Card, { kind: "title" }> }> = ({ card 
     <AbsoluteFill style={{ background: theme.ink, opacity: a, display: "flex", alignItems: "center",
       justifyContent: "center" }}>
       <div style={{ textAlign: "center", maxWidth: 1500 }}>
-        <div style={{ ...kicker(24, "#8DA4B2"), opacity: ramp(t, card.from + 0.1, card.from + 0.5) }}>{card.kicker}</div>
+        <div style={{ ...kicker(24, "#A1A1AA"), opacity: ramp(t, card.from + 0.1, card.from + 0.5) }}>{card.kicker}</div>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", columnGap: 26, marginTop: 26 }}>
           {words.map((w, i) => {
             const q = sp(card.from + 0.25 + i * 0.07);
@@ -150,7 +150,7 @@ const TitleCard: React.FC<{ card: Extract<Card, { kind: "title" }> }> = ({ card 
         </div>
         <div style={{ height: 3, background: theme.azul, margin: "26px auto 0", borderRadius: 2,
           width: 320 * ramp(t, card.from + 0.9, card.from + 1.6) }} />
-        <div style={{ fontFamily: theme.sans, fontWeight: 500, fontSize: 32, color: "#8DA4B2", marginTop: 26,
+        <div style={{ fontFamily: theme.sans, fontWeight: 500, fontSize: 32, color: "#A1A1AA", marginTop: 26,
           opacity: ramp(t, card.from + 1.1, card.from + 1.6) }}>{card.sub}</div>
       </div>
     </AbsoluteFill>
@@ -169,7 +169,7 @@ const OutroCard: React.FC<{ card: Extract<Card, { kind: "outro" }> }> = ({ card 
       <div style={{ opacity: ramp(t, card.from + 0.1, card.from + 0.5) }}><Mark size={38} color={theme.paper} /></div>
       <div style={{ marginTop: 38, background: theme.naranjo, color: theme.ink, fontFamily: theme.sans,
         fontWeight: 800, fontSize: 68, borderRadius: 28, padding: "22px 52px", transform: `scale(${0.6 + 0.4 * q})`,
-        opacity: Math.min(q * 2, 1), boxShadow: "0 18px 50px rgba(224,140,74,0.25)" }}>{card.cta}</div>
+        opacity: Math.min(q * 2, 1), boxShadow: "0 18px 50px rgba(245,165,36,0.25)" }}>{card.cta}</div>
       <div style={{ fontFamily: theme.mono, fontWeight: 500, fontSize: 36, color: theme.paper, marginTop: 30,
         letterSpacing: "0.02em", clipPath: `inset(0 ${(1 - ramp(t, card.from + 0.8, card.from + 1.4)) * 100}% 0 0)` }}>
         {card.sub}</div>
@@ -253,11 +253,11 @@ const KeyPoints: React.FC<{ b: Band }> = ({ b }) => {
                 position: "relative", overflow: "visible" }}>
                 <div style={{ width: 45, height: 45, borderRadius: 999, flexShrink: 0, display: "flex",
                   alignItems: "center", justifyContent: "center", fontFamily: theme.sans, fontWeight: 800, fontSize: 20,
-                  background: on ? (isActive ? theme.azul : theme.paper) : "rgba(16,20,24,0.06)",
-                  color: on ? (isActive ? theme.paper : theme.azul) : "rgba(16,20,24,0.25)",
-                  border: `2px solid ${on ? theme.azul : "rgba(16,20,24,0.12)"}`,
+                  background: on ? (isActive ? theme.azul : theme.paper) : "rgba(24,24,27,0.06)",
+                  color: on ? (isActive ? theme.paper : theme.azul) : "rgba(24,24,27,0.25)",
+                  border: `2px solid ${on ? theme.azul : "rgba(24,24,27,0.12)"}`,
                   transform: `scale(${on ? 0.7 + 0.3 * pop : 0.85})`,
-                  boxShadow: isActive ? "0 0 0 8px rgba(26,92,134,0.14)" : "none" }}>{i + 1}</div>
+                  boxShadow: isActive ? "0 0 0 8px rgba(59,91,219,0.14)" : "none" }}>{i + 1}</div>
                 <div style={{ clipPath: `inset(-10px ${(1 - wipe) * 100}% -10px 0)`, fontFamily: theme.sans,
                   fontWeight: isActive ? 700 : 600, fontSize: 34, letterSpacing: -0.5, lineHeight: 1.1,
                   color: isActive ? theme.ink : theme.inkMuted, transform: `translateX(${(1 - wipe) * 14}px)` }}>
@@ -325,7 +325,7 @@ const QuoteView: React.FC<{ s: Quote }> = ({ s }) => {
         {s.kicker && <div style={{ ...kicker(17, theme.azul), marginTop: 40 }}>{s.kicker}</div>}
         <div style={{ position: "relative", marginTop: 12 }}>
           <div style={{ position: "absolute", left: -8, right: -8, top: "52%", bottom: "4%", borderRadius: 6,
-            background: "rgba(26,92,134,0.16)", transform: `scaleX(${sweep})`, transformOrigin: "left" }} />
+            background: "rgba(59,91,219,0.16)", transform: `scaleX(${sweep})`, transformOrigin: "left" }} />
           <div style={{ position: "relative", display: "flex", flexWrap: "wrap", columnGap: 16 }}>
             {words.map((w, i) => {
               const q = sp(s.from + 0.25 + i * 0.06);
@@ -361,7 +361,7 @@ const BookView: React.FC<{ s: Book }> = ({ s }) => {
         <div style={{ width: W, height: H, position: "relative", transformStyle: "preserve-3d",
           transform: `rotateY(${dir * rot}deg) rotateX(4deg)` }}>
           <div style={{ position: "absolute", inset: 0, background: theme.azul, borderRadius: "4px 10px 10px 4px",
-            boxShadow: "0 30px 60px rgba(16,20,24,0.45)", padding: "34px 24px", display: "flex",
+            boxShadow: "0 30px 60px rgba(24,24,27,0.45)", padding: "34px 24px", display: "flex",
             flexDirection: "column", justifyContent: "space-between",
             backgroundImage: "linear-gradient(90deg, rgba(0,0,0,0.25) 0, rgba(0,0,0,0) 14px)" }}>
             <div style={{ fontFamily: theme.serif, fontStyle: "italic", fontSize: 38, lineHeight: 1.05,
@@ -372,9 +372,9 @@ const BookView: React.FC<{ s: Book }> = ({ s }) => {
                 letterSpacing: "0.04em" }}>{s.author}</div>
             </div>
           </div>
-          <div style={{ position: "absolute", top: 4, bottom: 4, right: -D + 2, width: D, background: "#F1EFE8",
+          <div style={{ position: "absolute", top: 4, bottom: 4, right: -D + 2, width: D, background: "#F1F3F5",
             transform: `rotateY(90deg)`, transformOrigin: "left", backgroundImage:
-              "repeating-linear-gradient(0deg, #E6E3DA 0 2px, #F4F2EC 2px 4px)" }} />
+              "repeating-linear-gradient(0deg, #DEE2E6 0 2px, #F1F3F5 2px 4px)" }} />
         </div>
       </div>
       <div style={{ ...glass, borderRadius: 22, padding: "18px 26px 20px", maxWidth: 380,

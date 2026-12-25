@@ -20,7 +20,7 @@ Sin Frameback la carpeta son archivos planos y esto no cambia nada.
    `pedidos.py decline <id> --note "<por qué>"`. La nota la ve el creador en Frameback (≤ 2000 caracteres): ruta
    relativa al proyecto, nunca absoluta. **Todo pedido pasa por `pick` y termina en `done` o `decline`**, también los de
    portada y textos: Frameback muestra ese estado en su lista, y un pedido sin cerrar se ve como si siguiera en curso. Volver al mismo estado no escribe nada; salir de `done`/`declined` se niega.
-5. **Un pedido desde el teléfono autoriza llegar al entregable sin detenerse** (decisión de Guillermo, 2026-12-17): los
+5. **Un pedido desde el teléfono autoriza llegar al entregable sin detenerse**: los
    checkpoints ⏸ de estrategia y de plan de corte (fases 4 y 5) se resuelven con buen criterio y se dejan escritos en
    la nota y en la revisión, porque el creador revisa la `v01` en Frameback. Solo se detiene si falta algo que no se
    puede decidir con el material (sin `raw/` utilizable, piezas contradictorias): entonces el pedido **sigue `picked`**
@@ -34,7 +34,7 @@ Sin Frameback la carpeta son archivos planos y esto no cambia nada.
    Al arrancar el watch, atender primero los comentarios que ya estén pendientes (`frameback list <reviewDir> --json`).
    Con varias piezas, `watch_reviews.py` escucha todas a la vez (`references/orquestacion.md`).
    Si la sesión se cierra, el watch muere: la próxima sesión lo retoma con el mismo paso.
-7. **Vigilar los pedidos nuevos mientras la sesión esté abierta** (decisión de Guillermo, 2026-12-18: un pedido desde
+7. **Vigilar los pedidos nuevos mientras la sesión esté abierta** (un pedido desde
    Publish se toma solo, sin tener que ir al Mac a decir «revisa los pedidos»). Al abrir la sesión en un proyecto, después
    del paso 1, dejar corriendo con la herramienta **Monitor** `python3 <skill>/scripts/pedidos.py -C <proyecto> watch`:
    imprime una línea JSON (`request.pending`) por cada pedido nuevo sin `.status.json`, y no escribe nada. Cada línea

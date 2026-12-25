@@ -48,7 +48,7 @@ const Portrait: React.FC<{ img: string; name?: string; width?: number;
     <Img src={staticFile(img)} style={{ position: "absolute", width: imgBox.width, height: imgBox.width * 16 / 9,
       left: imgBox.left, top: imgBox.top, objectFit: "cover" }} />
     <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 200,
-      background: "linear-gradient(to top, rgba(16,20,24,0.85), rgba(16,20,24,0))" }} />
+      background: "linear-gradient(to top, rgba(24,24,27,0.85), rgba(24,24,27,0))" }} />
     {name ? <div style={{ position: "absolute", left: 24, bottom: 22, ...kicker(20, theme.paper),
       letterSpacing: "0.14em" }}>{name}</div> : null}
   </div>
@@ -65,11 +65,11 @@ const Half: React.FC<Side & { side: "left" | "right" }> = ({ img, x, y, side }) 
 // Text block for the boxed layouts (duo, single)
 const BoxedText: React.FC<CoverProps> = (p) => (
   <div style={{ position: "absolute", top: 1050, left: 64, right: 64 }}>
-    <div style={{ ...kicker(24, "rgba(250,250,247,0.6)") }}>{p.kicker}</div>
-    <Title title={p.title} size={112} lineHeight={0.94} />
+    <div style={{ ...kicker(24, "rgba(248,249,250,0.6)") }}>{p.kicker}</div>
+    <Title title={p.title} size={112} lineHeight={1.08} />
     <div style={{ marginTop: 36, display: "flex", alignItems: "center", gap: 22 }}>
       <Mark size={50} color={theme.paper} />
-      <div style={{ fontFamily: theme.sans, fontWeight: 700, fontSize: 42, color: "rgba(250,250,247,0.85)",
+      <div style={{ fontFamily: theme.sans, fontWeight: 700, fontSize: 42, color: "rgba(248,249,250,0.85)",
         letterSpacing: -0.5 }}>{p.foot}</div>
     </div>
   </div>
@@ -78,13 +78,13 @@ const BoxedText: React.FC<CoverProps> = (p) => (
 // Gradient + text block for the full-bleed layouts (frame, split)
 const BleedText: React.FC<CoverProps> = (p) => (<>
   <div style={{ position: "absolute", left: 0, right: 0, top: 860, bottom: 0,
-    background: "linear-gradient(to bottom, rgba(16,20,24,0) 0%, rgba(16,20,24,0.78) 38%, rgba(16,20,24,0.92) 100%)" }} />
+    background: "linear-gradient(to bottom, rgba(24,24,27,0) 0%, rgba(24,24,27,0.78) 38%, rgba(24,24,27,0.92) 100%)" }} />
   <div style={{ position: "absolute", top: 1170, left: 64, right: 64 }}>
-    <div style={{ ...kicker(26, "rgba(250,250,247,0.72)") }}>{p.kicker}</div>
-    <Title title={p.title} size={118} lineHeight={0.96} />
+    <div style={{ ...kicker(26, "rgba(248,249,250,0.72)") }}>{p.kicker}</div>
+    <Title title={p.title} size={118} lineHeight={1.08} />
     <div style={{ marginTop: 34, display: "flex", alignItems: "center", gap: 22 }}>
       <Mark size={46} color={theme.paper} />
-      <div style={{ fontFamily: theme.mono, fontWeight: 500, fontSize: 40, color: "rgba(250,250,247,0.88)" }}>
+      <div style={{ fontFamily: theme.mono, fontWeight: 500, fontSize: 40, color: "rgba(248,249,250,0.88)" }}>
         {p.foot}</div>
     </div>
   </div>

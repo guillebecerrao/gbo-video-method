@@ -5,7 +5,7 @@ panels, title card, vertical reel (`GboReel`), music montage reel (`GboMontage`,
 `scripts/reel_render.py`), 16:9 long form (`GboLongform`), reel cover (`GboCover`) and YouTube
 thumbnail (`GboThumb`).
 
-It ships with the author's brand in `src/theme.ts` **as an example**. Do not edit it inside the
+It ships with a **neutral placeholder brand** in `src/theme.ts` that belongs to nobody. Do not edit it inside the
 skill folder: copy it into your local profile (`$GBO_VIDEO_PROFILE/remotion`, default
 `~/.config/gbo-video/remotion`), so your style rules and your components live together, then replace
 the theme with your own tokens (see `../references/remotion.md`).

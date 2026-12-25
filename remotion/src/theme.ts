@@ -1,37 +1,33 @@
 import type React from "react";
-// EXAMPLE BRAND: these are the author's brand tokens, shipped as a working example.
-// Replace them with the values of your own marca.md (local profile) on first use.
-import { loadFont as loadArchivo } from "@remotion/google-fonts/Archivo";
-import { loadFont as loadNewsreader } from "@remotion/google-fonts/Newsreader";
-import { loadFont as loadMono } from "@remotion/google-fonts/SplineSansMono";
+// NEUTRAL PLACEHOLDER BRAND: it belongs to nobody. Replace it with the values of your own marca.md (local profile)
+// before publishing a video.
+import { loadFont as loadSans } from "@remotion/google-fonts/Inter";
+import { loadFont as loadSerif } from "@remotion/google-fonts/SourceSerif4";
+import { loadFont as loadMono } from "@remotion/google-fonts/JetBrainsMono";
 
-// Brand logic of the example:
-// base paper + ink, accents "in grams" with fixed roles. Never #000 / #FFF.
-//   azul    = the sea: structure, emphasis
+// Roles, whatever the colors are:
+//   azul    = structure, emphasis
 //   naranjo = action: ONE CTA per screen, nothing else uses it
-//   sakura / verde: not used in video yet
-const archivo = loadArchivo("normal", { weights: ["500", "600", "700", "800"], subsets: ["latin", "latin-ext"] });
-const newsreader = loadNewsreader("normal", { weights: ["400", "500"], subsets: ["latin", "latin-ext"] });
-loadNewsreader("italic", { weights: ["400"], subsets: ["latin", "latin-ext"] });
+const sans = loadSans("normal", { weights: ["500", "600", "700", "800"], subsets: ["latin", "latin-ext"] });
+const serif = loadSerif("normal", { weights: ["400", "500"], subsets: ["latin", "latin-ext"] });
+loadSerif("italic", { weights: ["400"], subsets: ["latin", "latin-ext"] });
 const mono = loadMono("normal", { weights: ["500"], subsets: ["latin"] });
 
 export const theme = {
-  ink: "#101418",
-  inkMuted: "#5E676E",
-  paper: "#FAFAF7",
-  paperSoft: "rgba(250, 250, 247, 0.95)",
-  line: "rgba(16, 20, 24, 0.14)",
-  azul: "#1A5C86",
-  naranjo: "#E08C4A",
-  sakura: "#E8A3B3",
-  verde: "#7FC04E",
-  sans: archivo.fontFamily, // system: captions, UI, kickers
-  serif: newsreader.fontFamily, // the voice: titles, italics
+  ink: "#18181B",
+  inkMuted: "#6B7280",
+  paper: "#F8F9FA",
+  paperSoft: "rgba(248, 249, 250, 0.95)",
+  line: "rgba(24, 24, 27, 0.14)",
+  azul: "#3B5BDB",
+  naranjo: "#F5A524",
+  sans: sans.fontFamily, // system: captions, UI, kickers
+  serif: serif.fontFamily, // the voice: titles, italics
   mono: mono.fontFamily, // the technical: monogram
-  monogram: "gbo", // short mark shown as /<monogram> in lower thirds, cards and thumbnails
+  monogram: "xyz", // short mark shown as /<monogram> in lower thirds, cards and thumbnails
 };
 
-// kicker = Archivo 600, tracking 0.24em, uppercase (manual §04)
+// kicker = sans 600, tracking 0.24em, uppercase
 export const kicker = (size: number, color: string): React.CSSProperties => ({
   fontFamily: theme.sans, fontWeight: 600, fontSize: size, letterSpacing: "0.24em",
   textTransform: "uppercase", color,
