@@ -14,7 +14,7 @@
 // En la ronda los captions van fijos por línea: pierden el resalte azul de la palabra enfática, el atenuado de las palabras
 // aún no dichas y la entrada con resorte. Portada (`cover`): no entra en la ronda.
 import { RChunk, ReelProps } from "./types";
-import { Contexto, Iv, OpcionesComunes, Z, contexto, estiloBurbuja, minus, overlaps, rgba } from "../ronda-comun";
+import { Contexto, Iv, OpcionesComunes, Z, casillas, contexto, estiloBurbuja, minus, overlaps, rgba } from "../ronda-comun";
 import { theme } from "../theme";
 
 export type Opciones = OpcionesComunes;
@@ -24,6 +24,7 @@ export function ronda(props: ReelProps, opciones: Opciones = {}) {
   const ctx: Contexto = contexto(props, opciones, { comp: "GboReel", W: 1080, H: 1920, fpsComp: FPS });
   const { rt, desde, hasta, duration, W, H } = ctx;
   const layers: Record<string, unknown>[] = [];
+  const casilla = casillas(opciones.casillas);
   layers.push(ctx.video(props.video, desde, hasta, {}));
 
   const sinHook = { ...props.hook, from: 0, to: 0 };
@@ -79,11 +80,11 @@ export function ronda(props: ReelProps, opciones: Opciones = {}) {
       [[props.end.from + 0.3, 1e9]]);   // GboReel los oculta desde end.from + 0,3
     const style = estiloBurbuja(ctx, { weight: 800, size: 58, color: rgba(theme.paper), bg: rgba("rgba(16,20,24,0.88)"),
       radius: 20, pad: [28, 21], yCenter: 1310 });   // CAP_Y de GboReel
-    if (lines.length) layers.push({ kind: "subs", id: "sub", style, lines, z: Z.subs });
+    if (lines.length) layers.push({ kind: "subs", id: "sub", style, lines, z: Z.subs, ...casilla.grupo("subtitles") });
   }
 
   const escena: Record<string, unknown> = { version: 1, duration, fps: ctx.fps, speed: ctx.speed, design: [W, H],
-    sources: ctx.sources, layers };
+    sources: ctx.sources, layers, ...casilla.opciones(layers) };
   const audio = ctx.audio(null, true);
   if (audio) escena.audio = audio;
   escena.notas = [...ctx.notas,

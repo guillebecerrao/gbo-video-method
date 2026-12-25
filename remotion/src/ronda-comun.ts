@@ -33,7 +33,37 @@ export type OpcionesComunes = {
   proyecto?: string;     // proyecto de Remotion (def. env RONDA_PROYECTO, que pone ronda.py)
   fps?: number;          // de la ronda (def. 30)
   unir?: number;         // s de props: ventanas de gráficos más cerca que esto van en un solo clip (def. 1)
+  // Casillas en la versión en vivo (píldora de capítulo, subtítulos) para encenderlas o apagarlas sin rearmar. Def. false:
+  // un Frameback sin soporte de opciones las ignora y dibuja todas las capas (`ronda.py soporta live.options`). Un objeto
+  // fuerza el valor inicial.
+  casillas?: Casillas;
 };
+
+// Ids estables: Frameback conserva lo que el creador marcó en las versiones siguientes que repiten el id.
+const CASILLAS = { "chapter-pill": "Píldora de capítulo", subtitles: "Subtítulos" };
+export type Casilla = keyof typeof CASILLAS;
+export type Casillas = boolean | Partial<Record<Casilla, boolean>>;
+
+// `grupo(id)` va esparcido en la capa (vacío sin casillas, así la escena sale igual que antes) y `opciones(layers)` en la
+// escena: solo las de los grupos que tengan capas, con el default de la composición salvo que las opciones lo fuercen.
+export function casillas(o: Casillas | undefined, defaults: Partial<Record<Casilla, boolean>> = {}) {
+  const on = !!o;
+  const forzados: Partial<Record<Casilla, boolean>> = typeof o === "object" && o ? o : {};
+  for (const [k, v] of Object.entries(forzados)) {
+    if (!(k in CASILLAS) || typeof v !== "boolean") {
+      throw new Error(`opciones.casillas: ${k} no vale; solo ${Object.keys(CASILLAS).join(", ")}, con true o false`);
+    }
+  }
+  return {
+    on,
+    grupo: (id: Casilla): { group?: Casilla } => (on ? { group: id } : {}),
+    opciones: (layers: Record<string, unknown>[]) => {
+      const list = (Object.keys(CASILLAS) as Casilla[]).filter((id) => layers.some((L) => L.group === id))
+        .map((id) => ({ id, label: CASILLAS[id], groups: [id], default: forzados[id] ?? defaults[id] ?? true }));
+      return list.length ? { options: list } : {};
+    },
+  };
+}
 
 export const r3 = (x: number) => Math.round(x * 1000) / 1000;
 

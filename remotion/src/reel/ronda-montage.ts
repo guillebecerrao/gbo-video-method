@@ -13,7 +13,7 @@
 // En la ronda los captions van fijos por línea: pierden el resalte de la palabra enfática, el atenuado de las palabras aún no
 // dichas, la entrada de 0,12 s y la sombra. El audio es el del propio video. Portada (`cover`): no entra en la ronda.
 import { Chunk } from "../types";
-import { Contexto, Iv, OpcionesComunes, Z, contexto, esCta, estiloCaption, overlaps, r3 } from "../ronda-comun";
+import { Contexto, Iv, OpcionesComunes, Z, casillas, contexto, esCta, estiloCaption, overlaps, r3 } from "../ronda-comun";
 import { easeInOut } from "../theme";
 import { Flash, MontageProps } from "./GboMontage";
 
@@ -26,6 +26,7 @@ export function ronda(props: MontageProps, opciones: Opciones = {}) {
   const ctx: Contexto = contexto(props, opciones, { comp: "GboMontage", W: 1080, H: 1920, fpsComp: fpsC });
   const { rt, desde, hasta, duration, W, H } = ctx;
   const layers: Record<string, unknown>[] = [];
+  const casilla = casillas(opciones.casillas);
   const notas: string[] = [];
 
   // ── video: tramos a escala 1 y un tramo por zoom ──────────────────────────────────────────────────────────────
@@ -72,12 +73,12 @@ export function ronda(props: MontageProps, opciones: Opciones = {}) {
       const lines = ctx.lineas((props.captions as Chunk[]).filter((c) => esCta(c) === cta)
         .map((c) => ({ text: c.words.map((w) => w.text).join(" "), start: c.start, end: c.end })));
       if (lines.length) layers.push({ kind: "subs", id: cta ? "sub-cta" : "sub", style: estiloCaption(ctx, variant, cta, y), lines,
-        z: Z.encima });
+        z: Z.encima, ...casilla.grupo("subtitles") });
     }
   }
 
   const escena: Record<string, unknown> = { version: 1, duration, fps: ctx.fps, speed: ctx.speed, design: [W, H],
-    sources: ctx.sources, layers };
+    sources: ctx.sources, layers, ...casilla.opciones(layers) };
   const audio = ctx.audio(ctx.resolve(props.video), false);   // el video lleva su audio
   if (audio) escena.audio = audio;
   escena.notas = [...ctx.notas, ...notas,

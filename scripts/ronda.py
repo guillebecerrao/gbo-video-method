@@ -17,6 +17,10 @@ La skill no sabe de composiciones: el traductor de cada composición convierte s
         corre la traducción de una composición (`export function ronda(props, opciones)` junto a ella, con el mismo
         código que calcula sus cajas) y escribe la escena; esbuild y node del proyecto de Remotion, nada más
 
+        --extras <graficos.json>: suma gráficos hechos aparte, que no están en las props
+    python3 scripts/ronda.py soporta live.options [--port 4747]
+        pregunta al Frameback de ese puerto (127.0.0.1) si soporta esa capacidad antes de pedir `casillas`; sale 0 o 1
+
 Requiere ffmpeg/ffprobe; Pillow para subtítulos; npx remotion para capas `remotion`.
 """
 from __future__ import annotations
@@ -24,6 +28,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -31,6 +36,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 # Topes del contrato de Frameback (BL-169, «Contrato del manifiesto»)
@@ -41,6 +47,7 @@ MAX_DURATION = 3 * 3600   # s
 MAX_MANIFEST = 4 * 1024 * 1024
 MAX_FILES = 4000          # archivos distintos
 MAX_SIZE = (1920, 1080)
+EXTRAS_Z = 21   # los gráficos sumados con --extras van sobre las capas de la composición, salvo que traigan `z`
 LONG_SIDE = (1440, 1024)  # lado largo de salida por defecto: horizontal (o cuadrado), vertical
 MAX_KEYS_LAYER = 8        # claves por capa
 MAX_KEYS = 20000          # claves en total
@@ -51,6 +58,12 @@ EASES = {"linear", "inOut"}
 FF = shutil.which("ffmpeg") or "ffmpeg"
 FP = shutil.which("ffprobe") or "ffprobe"
 KINDS = {"video", "image", "clip", "remotion", "subs"}
+# Casillas de la versión (contrato de Frameback §9.14.3): `group` en las capas y `options` en la escena
+IDENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+IDENT_HELP = "de 1 a 64 letras, dígitos, _ . o -, empezando por letra o dígito"
+MAX_OPTIONS = 16
+MAX_GROUPS = 16           # por opción
+MAX_LABEL = 80
 
 
 class EscenaError(Exception):
@@ -157,6 +170,8 @@ def load(path: Path) -> dict:
             raise EscenaError(f"capa {i} ({L.get('id', k)}): start/end inválidos")
         if k == "video" and L["source"] not in esc.get("sources", {}):
             raise EscenaError(f"capa {i}: fuente {L['source']!r} no declarada")
+        if "group" in L and not is_ident(L["group"]):
+            raise EscenaError(f"capa {i} ({L.get('id', k)}): group {L['group']!r} inválido ({IDENT_HELP})")
         if "keys" in L:
             check_keys(L, i)
         if "fit" in L and L["fit"] not in FITS | ({"none"} if k == "video" else set()):
@@ -168,7 +183,68 @@ def load(path: Path) -> dict:
                 L[f] = rel(L[f])
                 if not L[f].exists():
                     raise EscenaError(f"capa {i} ({L.get('id', k)}): no existe {L[f]}")
+    check_options(esc)
     return esc
+
+
+def is_ident(x) -> bool:
+    return isinstance(x, str) and IDENT.fullmatch(x) is not None
+
+
+def check_options(esc: dict) -> None:
+    """`options`: las casillas que el creador puede encender o apagar en la versión en vivo."""
+    if "options" not in esc:
+        return
+    opts = esc["options"]
+    if not isinstance(opts, list):
+        raise EscenaError("options debe ser una lista")
+    if len(opts) > MAX_OPTIONS:
+        raise EscenaError(f"{len(opts)} opciones: Frameback admite {MAX_OPTIONS}")
+    present = {L["group"] for L in esc.get("layers", []) if "group" in L}
+    ids, owner = set(), {}
+    for i, o in enumerate(opts):
+        if not isinstance(o, dict):
+            raise EscenaError(f"opción {i}: debe ser un objeto {{id, label, groups, default}}")
+        oid = o.get("id")
+        if not is_ident(oid):
+            raise EscenaError(f"opción {i}: id {oid!r} inválido ({IDENT_HELP})")
+        if oid in ids:
+            raise EscenaError(f"opción {oid}: id repetido")
+        ids.add(oid)
+        label = o.get("label")
+        if not isinstance(label, str) or not label.strip() or len(label) > MAX_LABEL or not label.isprintable():
+            raise EscenaError(f"opción {oid}: label debe ser un texto de 1 a {MAX_LABEL} caracteres")
+        groups = o.get("groups")
+        if not isinstance(groups, list) or not 1 <= len(groups) <= MAX_GROUPS:
+            raise EscenaError(f"opción {oid}: groups debe ser una lista de 1 a {MAX_GROUPS} grupos")
+        for g in groups:
+            if not is_ident(g):
+                raise EscenaError(f"opción {oid}: grupo {g!r} inválido ({IDENT_HELP})")
+            if owner.get(g) == oid:
+                raise EscenaError(f"opción {oid}: el grupo {g} está repetido")
+            if g in owner:
+                raise EscenaError(f"el grupo {g} está en dos opciones ({owner[g]} y {oid}): va en una sola")
+            owner[g] = oid
+            if g not in present:
+                raise EscenaError(f"opción {oid}: ninguna capa tiene el grupo {g}")
+        if not isinstance(o.get("default"), bool):
+            raise EscenaError(f"opción {oid}: default es obligatorio y va true o false")
+
+
+def live_options(options: list[dict], layers: list[dict]) -> list[dict]:
+    """Las opciones del manifiesto: sin los grupos que se quedaron sin capas (descartadas al armar) ni las opciones
+    que se quedaron sin grupos."""
+    present = {L["group"] for L in layers if "group" in L}
+    out = []
+    for o in options:
+        groups = [g for g in o["groups"] if g in present]
+        gone = [g for g in o["groups"] if g not in present]
+        if gone:
+            what = "se quita la opción" if not groups else "se quitan grupos de la opción"
+            print(f"aviso: {what} {o['id']}: sin capas para {', '.join(gone)}", file=sys.stderr)
+        if groups:
+            out.append({"id": o["id"], "label": o["label"], "groups": groups, "default": o["default"]})
+    return out
 
 
 def check_keys(L: dict, i: int) -> None:
@@ -397,6 +473,13 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
     if abs(H / dh - k) > 0.01:
         raise EscenaError(f"--size {W}x{H} no mantiene la proporción de design {dw}x{dh}")
     sc = lambda box: [round(v * k) for v in box]
+
+    def sc_video(box) -> list[int]:
+        """Caja de un video, redondeada hacia afuera: si queda corta, asoma 1 px de la tarjeta que el fondo dibuja detrás."""
+        x, y, w, h = box
+        x0, y0 = math.floor(x * k + 1e-6), math.floor(y * k + 1e-6)
+        return [x0, y0, math.ceil((x + w) * k - 1e-6) - x0, math.ceil((y + h) * k - 1e-6) - y0]
+
     out.mkdir(parents=True, exist_ok=True)
     speed, fps = esc["speed"], esc["fps"]
 
@@ -410,9 +493,13 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
     layers, codes, bundles = [], {}, Bundles()
 
     def motion(L: dict, M: dict) -> dict:
-        """keys, radius y opacity al tamaño de salida (cajas y radio se escalan; t, opacity y ease pasan tal cual)."""
+        """keys, radius y opacity al tamaño de salida (cajas y radio se escalan; t, opacity y ease pasan tal cual);
+        el `group` de la casilla pasa igual."""
+        if "group" in L:
+            M["group"] = L["group"]
         if "keys" in L:
-            M["keys"] = [{**kk, "box": sc(kk["box"])} for kk in L["keys"]]
+            to_px = sc_video if L["kind"] == "video" else sc
+            M["keys"] = [{**kk, "box": to_px(kk["box"])} for kk in L["keys"]]
             for kk in M["keys"]:
                 if kk["box"][2] < 2 or kk["box"][3] < 2:
                     raise EscenaError(f"{L.get('id', L.get('source'))}: una clave queda con w o h menor que 2 px")
@@ -425,7 +512,7 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
     for L in esc.get("layers", []):
         kind, z = L["kind"], L.get("z", 0)
         if kind == "video":
-            box = sc(L["box"])
+            box = sc_video(L["box"])
             M = {"kind": "video", "source": L["source"], "start": L["start"], "end": L["end"],
                  "srcStart": L["srcStart"], "box": box, "z": z}
             pw, ph = pdims[L["source"]]
@@ -463,13 +550,16 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
                 p, (w, h) = sub_png(cache, ln["text"], st, k)
                 layers.append({"kind": "image", "id": f"{L.get('id', 'sub')}-{i:04d}", "path": link_into(p, out),
                                "start": round(ln["start"], 3), "end": round(ln["end"], 3),
-                               "box": [round((W - w) / 2), round(H - bottom - h), w, h], "z": z})
+                               "box": [round((W - w) / 2), round(H - bottom - h), w, h], "z": z,
+                               **({"group": L["group"]} if "group" in L else {})})
 
     layers = drop_invalid(layers, esc["duration"], fps)
     check_limits(esc["duration"], layers)
 
     man = {"version": 1, "duration": esc["duration"], "fps": fps, "size": [W, H], "speed": speed,
            "sources": sources, "layers": layers}
+    if options := live_options(esc.get("options", []), layers):
+        man["options"] = options
     if "audio" in esc:
         man["audio"] = {"path": link_into(audio_cut(cache, esc["audio"], esc["duration"]), out)}
     text = json.dumps(man, ensure_ascii=False, indent=1)
@@ -522,6 +612,48 @@ def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ron
             raise EscenaError(f"falló el traductor: {(r.stderr or r.stdout).strip()[-800:]}")
         os.replace(tmp, out)
     return json.loads(out.read_text())
+
+
+def media_seconds(p: Path) -> float:
+    r = subprocess.run([FP, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)],
+                       capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        raise EscenaError(f"no pude medir {p}") from None
+
+
+def add_extras(scene: Path, extras: Path, canvas: tuple[int, int] | None) -> int:
+    """Suma a la escena gráficos hechos aparte, que no están en las props (los que en un render se pegan después)."""
+    esc = json.loads(scene.read_text())
+    dw, dh = esc.get("design", [1920, 1080])
+    cw, ch = canvas or (dw, dh)
+    if abs(cw / dw - ch / dh) > 0.01:
+        raise EscenaError(f"--extras-lienzo {cw}x{ch} no mantiene la proporción de design {dw}x{dh}")
+    rows = json.loads(extras.read_text())
+    if not isinstance(rows, list):
+        raise EscenaError(f"{extras}: tiene que ser una lista")
+    ids = {L.get("id") for L in esc["layers"]}
+    for g in rows:
+        faltan = [f for f in ("id", "file", "start", "end", "x", "y", "width", "height") if f not in g]
+        if faltan:
+            raise EscenaError(f"{extras}: a {g.get('id', 'un gráfico')} le falta {', '.join(faltan)}")
+        if g["id"] in ids:
+            raise EscenaError(f"{extras}: el id {g['id']} ya existe en la escena")
+        ids.add(g["id"])
+        f = Path(g["file"]).expanduser().resolve()   # una ruta relativa parte de la carpeta donde se corre el comando
+        if not f.exists():
+            raise EscenaError(f"{extras}: no existe {f}")
+        still, end = f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"), g["end"]
+        if not still and g["start"] + media_seconds(f) < end - 0.05:
+            end = round(g["start"] + media_seconds(f), 3)
+            print(f"aviso: {g['id']} dura menos que su ventana; termina en {end} s", file=sys.stderr)
+        esc["layers"].append({"kind": "image" if still else "clip", "id": g["id"], "path": str(f), "start": g["start"],
+                              "end": end, "z": g.get("z", EXTRAS_Z),
+                              "box": [g["x"] * dw / cw, g["y"] * dh / ch, g["width"] * dw / cw, g["height"] * dh / ch],
+                              **({"group": g["group"]} if "group" in g else {})})
+    scene.write_text(json.dumps(esc, ensure_ascii=False))
+    return len(rows)
 
 
 def drop_invalid(layers: list[dict], duration: float, fps: float) -> list[dict]:
@@ -595,6 +727,39 @@ def clean_cache(cache: Path) -> tuple[int, int]:
     return n, b
 
 
+def supports(feature: str, port: int, timeout: float = 2.0) -> tuple[bool, str]:
+    """¿El Frameback que escucha en ese puerto declara `feature` en `supports` de /api/health? (sí/no, motivo). Solo
+    127.0.0.1, sin proxy y sin seguir redirecciones; no decide por número de versión."""
+    url = f"http://127.0.0.1:{port}/api/health"
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args):
+            return None
+
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+        with opener.open(url, timeout=timeout) as r:
+            data = json.loads(r.read(1 << 20))
+    except Exception as e:   # sin servidor, sin respuesta a tiempo, error HTTP, JSON roto…: siempre «no», sin traceback
+        why = " ".join(str(getattr(e, "reason", e)).split())[:200]
+        return False, f"sin respuesta válida de {url} ({why or type(e).__name__})"
+    if not isinstance(data, dict) or data.get("app") != "frameback":
+        return False, f"lo que responde en el puerto {port} no es Frameback"
+    have = data.get("supports")
+    if not isinstance(have, list):
+        return False, "ese Frameback no declara `supports` (anterior a las capacidades)"
+    if feature not in have:
+        return False, f"ese Frameback no declara {feature}"
+    return True, f"el Frameback del puerto {port} declara {feature}"
+
+
+def parse_port(s: str) -> int:
+    port = int(s)
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError("puerto de 1 a 65535")
+    return port
+
+
 def parse_size(s: str) -> tuple[int, int]:
     w, h = (int(v) for v in s.lower().split("x"))
     if w > MAX_SIZE[0] or h > MAX_SIZE[1] or w % 2 or h % 2:
@@ -621,9 +786,19 @@ def main() -> int:
     t.add_argument("--opciones", default="{}", help="JSON que recibe el traductor (p. ej. un tramo para probar)")
     t.add_argument("--export", default="ronda", help="nombre de la función (def. ronda)")
     t.add_argument("--proyecto", type=Path, help="proyecto de Remotion (def. el que contiene al traductor)")
+    t.add_argument("--extras", type=Path, help="JSON con gráficos hechos aparte que se suman como capas "
+                                               "(lista de {id, file, start, end, x, y, width, height[, z]})")
+    t.add_argument("--extras-lienzo", type=parse_size, help="WxH en que están medidas sus cajas (def. design)")
+    s = sp.add_parser("soporta", help="¿el Frameback de ese puerto soporta esa capacidad? (sí: sale 0; no: sale 1)")
+    s.add_argument("capacidad", help="p. ej. live, live.approve, live.options")
+    s.add_argument("--port", type=parse_port, default=4747, help="puerto en 127.0.0.1 (def. 4747)")
     c = sp.add_parser("limpiar", help="borra de la caché lo que ya no usa ninguna ronda")
     c.add_argument("cache", type=Path)
     args = ap.parse_args()
+    if args.cmd == "soporta":
+        ok, why = supports(args.capacidad, args.port)
+        print(f"{'sí' if ok else 'no'}: {why}")
+        return 0 if ok else 1
     if args.cmd == "limpiar":
         n, b = clean_cache(args.cache)
         print(f"caché: {n} archivos sin ronda borrados ({b / 1048576:.0f} MiB)")
@@ -632,6 +807,8 @@ def main() -> int:
         if args.cmd == "traducir":
             t = time.time()
             translate(args.traductor, args.props, args.out, json.loads(args.opciones), args.export, args.proyecto)
+            if args.extras:
+                print(f"extras: {add_extras(args.out, args.extras, args.extras_lienzo)} gráficos sumados")
             esc = load(args.out)
             print(f"escena: {args.out} · {len(esc.get('layers', []))} capas · {esc['duration']} s · {time.time() - t:.1f} s")
             return 0
