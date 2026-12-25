@@ -130,6 +130,82 @@ grupo, si ninguna opción nombra su grupo o si su opción está encendida. Solo 
 - Lo que el creador marca se conserva en las versiones siguientes mientras el `id` se repita; `frameback show` lo informa
   en `options`. La versión siguiente y el render en alta parten de esa elección.
 
+### Pistas de audio (`audio` como lista)
+
+`audio` tiene dos formas. `{"path", "start"?}` (o `false`) es una **mezcla ya hecha** y todo sigue como siempre. Una
+**lista de pistas**, más `master` en la raíz de la escena, deja que el creador oiga y ajuste la voz y la música por
+separado en la versión en vivo. Pide la capacidad `live.audio-tracks` (un Frameback sin ella rechaza la lista con 422):
+
+```json
+"master": 4.2,
+"audio": [
+  {"id": "voz", "label": "Voz", "path": "voz_cuerpo.wav", "clips": [{"start": 0, "end": 2918.0, "srcStart": 0}]},
+  {"id": "musica", "label": "Música", "path": "music/x.wav", "group": "music", "speed": 1,
+   "clips": [{"start": 0, "end": 45.84, "srcStart": 68.178}, {"start": 45.84, "end": 83.67, "srcStart": 66.02}],
+   "gain": [[0, -60], [0.6, -17], [35.5, -17], [36.0, -8]]}
+]
+```
+
+| Campo | Regla |
+|---|---|
+| `master` (raíz) | dB, de -60 a +12, def. 0. Ganancia de la suma. Solo vale con `audio` como lista |
+| `id` | identificador (como el de las casillas), único entre pistas. **Estable**: Frameback guarda por `id` el volumen que fija el creador |
+| `label` | de 1 a 80 caracteres, obligatorio |
+| `group` | opcional, identificador. Entra en `options` igual que el de una capa: una opción puede nombrar grupos de capas, de pistas o de ambos. Pista apagada = no se suma |
+| `path` | relativo a la escena o absoluto; tiene que existir. Solo `.m4a`, `.mp4`, `.aac`, `.wav` o `.mp3` (sin distinguir mayúsculas) |
+| `clips` | lista no vacía, ordenada por `start` y sin solaparse dentro de la pista: `0 <= start < end <= duration`, `srcStart >= 0`. Tiempos en segundos de la versión |
+| `speed` | def. 1 (de 0,25 a 4). La `speed` de la escena **no** se aplica a las pistas: la fuente avanza `speed` s por segundo de versión dentro de cada clip. **No existe en Frameback**: no va al manifiesto, y una pista con `speed` ≠ 1 solo se oye mezclada (caída y `mezclar`); con `--pistas si` es un error y con `auto` cae a la mezcla en uno |
+| `gain` | opcional: `[[t, dB], …]`, `t` estrictamente creciente en segundos **de la versión** (no del clip), dB de -60 a +12. Sin `gain`, 0 dB constante |
+
+**Regla de ganancia** (la misma en vivo y en el render): lineal en dB entre claves; antes de la primera y después de la
+última se mantiene su valor; todo valor <= -60 dB es silencio (ganancia 0).
+
+**Topes de Frameback (PROTOCOL §9.14.5):** 8 pistas, 500 clips y 5000 claves en total, y 8 clips sonando a la vez entre
+todas las pistas. Además, **como mucho 32 entradas de audio de ffmpeg en un mismo segundo** de la versión: los clips
+seguidos de una pista que avanzan por su archivo comparten una entrada (el siguiente arranca en `srcStart` >= donde
+terminó el anterior en la fuente y a no más de 3 s de ese punto); cada grupo cuenta una vez en cada ventana de 1 s que
+toca, sumando todas las pistas. Muchos clips cortos que saltan hacia atrás dentro de un segundo lo pasan. `ronda.py
+revisar` los cuenta y avisa; `armar` los exige con pistas en vivo (no en la caída).
+
+**`armar --pistas auto|si|no`** (def. `auto`; `--port`, def. 4747). `auto` pregunta `live.audio-tracks` al puerto (ver
+`soporta` más abajo); `si` la da por declarada; `no` fuerza la caída.
+
+- *Con pistas*, el manifiesto lleva `"audio"`: la lista (`id`, `label`, `path` `media/pista-<id>.<ext>`, `group?`,
+  `clips`, `gain`) y `"master"` al lado, en la raíz. Los archivos se enlazan (hardlink, sin copiar). Este formato está en
+  una sola función (`manifest_audio`).
+- *Caída* (Frameback sin la capacidad, o `--pistas no`): `armar` **mezcla las pistas en un solo audio** (AAC como hoy;
+  aplica `master`, sin loudnorm), el manifiesto lleva el `audio: {"path"}` de siempre y avisa «Frameback sin
+  live.audio-tracks: audio mezclado en uno». Las casillas de grupos de audio no se pueden mover ahí: se suma lo que diga el `default` de cada opción (avisa). La carpeta
+  `.round` guarda `pistas.json` (lo que se horneó; Frameback no lo lee) para poder sellar.
+
+**Volumen por pista (`live.track-volume`).** El creador fija en la página un dB entero por pista (de -24 a +12, def. 0) que
+se **suma** al `gain`. La skill nunca lo escribe en el `gain` de la escena: Frameback lo conserva por `id` y se sumaría
+dos veces. Se lee de `frameback show`/`list` (`volumes: {"<id>": dB}`) y, al aprobar, del pedido (`review.final_requested`).
+`armar --volumen id=dB …` solo lo aplica en la caída (con pistas en vivo lo aplica Frameback y `armar` avisa); la caída
+lo anota en su `pistas.json`.
+
+**`ronda.py mezclar`** es el único mezclador (lo usa la caída y el render en alta):
+
+```bash
+python3 scripts/ronda.py mezclar edit/escena.json -o edit/mezcla_final.wav --final \
+  --aplicado music=true --volumen musica=3
+```
+
+El volumen multiplica después de la envolvente: donde el `gain` es -60 dB (silencio) el volumen no lo sube.
+Suma las pistas a 48 kHz estéreo según clips, `speed` y `gain`, y aplica `master`; sin sidechain ni otra dinámica.
+`--final` añade loudnorm de dos pasadas (-14 LUFS integrados, true peak -1 dBTP): es la mezcla del render en alta
+(24 bits). `--aplicado id=true|false …` (como en `sellar`) deja fuera las pistas cuyo grupo quedó apagado (lo que falta
+usa el `default`); `--volumen id=dB …` suma el volumen aprobado de cada pista. Escribe junto al WAV
+`<nombre>.pistas.json` con lo **sumado**: `master` y, por pista, `id`, `path` (`media/pista-<id>.<ext>`, como en el
+manifiesto), `clips`, `gain` y `volume` (omitido = 0), más `label`, `speed`, `group` y el archivo real.
+Frameback rechaza la entrega del render (`frameback final deliver`) con `audio_tracks_differ` si el `audioTracks` del
+sidecar no coincide con el audio declarado de la versión aprobada (PROTOCOL §9.14.5); `sellar` lo comprueba antes. La caché
+(`<carpeta de la escena>/rondas`, o `--cache`) es por contenido: especificación, archivos, duración, `--final` y versión
+del mezclador; una mezcla sin cambios no se rehace. Técnica: por pista, un `concat` de silencios y clips de largo exacto
+en muestras (cada clip con su propio `-ss`), `volume=eval=frame` en cuadros de 10 ms con la envolvente como árbol de
+`if(lt(t,…))` y `amix=normalize=0`. Un episodio de 48 min con 2 pistas, 23 clips y 190 claves se mezcla en unos 4 s;
+loudnorm tarda varios minutos más.
+
 ### Cajas animadas (`keys`)
 
 En `video`, `clip` e `image`: `"keys": [{"t": 0, "box": [x,y,w,h], "opacity": 1}, {"t": 0.45, "box": […], "opacity": 0,
@@ -228,7 +304,7 @@ python3 scripts/ronda.py soporta live.options --port 4747
 
 Consulta `http://127.0.0.1:<puerto>/api/health` (2 s de espera, sin proxy). Dice «sí» y sale con 0 solo si contesta un
 Frameback cuya lista `supports` incluye lo pedido; si no, dice «no» con el motivo y sale con 1. No mira el número de
-versión. Valores conocidos: `live`, `live.approve`, `live.options`. Puede haber varios servidores vivos con soporte
+versión. Valores conocidos: `live`, `live.approve`, `live.options`, `live.audio-tracks`, `live.track-volume`. Puede haber varios servidores vivos con soporte
 distinto: la respuesta vale solo para ese puerto.
 
 - **Si dice «sí»**, pasa `casillas`.
@@ -248,7 +324,8 @@ distinto: la respuesta vale solo para ese puerto.
   fuera del split y a y = 1070 dentro. Se ocultan donde la composición los oculta (tarjetas que cubren, tarjeta final).
 - *Portada (`cover`, `coverFrames`).* No entra en la ronda: el traductor la ignora y la ronda empieza en el contenido. La
   portada se pone al renderizar en alta, como siempre.
-- *Audio.* La mezcla llega hecha (ver `audio`); `desde` y `speed` mueven su inicio.
+- *Audio.* La mezcla llega hecha (ver `audio`; `desde` y `speed` mueven su inicio), o el traductor escribe `audio` como
+  lista de pistas (§ Pistas de audio) con los tiempos ya en segundos de la versión.
 
 ## Caché y disco
 
@@ -274,7 +351,8 @@ Un episodio de 48 min con subtítulos y dos cámaras ronda las 3000 capas.
 ## Lo que el motor no hace
 
 - No dibuja texto: por eso los subtítulos van como imágenes.
-- No mezcla audio: la mezcla llega hecha.
+- No mezcla audio por su cuenta: la mezcla llega hecha (`audio: {path}`) o se declara en pistas (`audio` como lista) y
+  Frameback las suma en vivo; sin esa capacidad, `ronda.py` las mezcla en una al armar.
 - No anima el foco ni el recorte por sí mismo: un `focus` que cambia se parte en capas de foco fijo.
 - El motor de la prueba de la fase A no entiende `keys`, `fit` ni `radius`: con él, las cajas animadas no se ven.
 

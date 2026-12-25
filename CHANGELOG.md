@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.19.0 — 2026-12-25
+- Ronda: pistas de audio en la versión en vivo (BL-036). `audio` de la escena acepta una lista de pistas (`id`, `label`,
+  `path`, `clips`, `speed`, `gain` en dB, `group`) más `master` en la raíz; la forma `{path, start}` sigue igual. `group`
+  en pistas entra en las casillas. `revisar` informa pistas, clips, claves y clips simultáneos, y valida los topes de
+  Frameback.
+- `ronda.py armar --pistas auto|si|no [--port]`: con `live.audio-tracks` el manifiesto lleva la lista de pistas; sin ella
+  (o con `no`) las mezcla en un solo audio y deja `pistas.json` en la carpeta. `--volumen id=dB` aplica el volumen por
+  pista (`live.track-volume`) solo en esa caída.
+- `ronda.py mezclar escena.json -o mezcla.wav [--final] [--aplicado …] [--volumen …]`: un solo mezclador (ffmpeg, caché
+  por contenido) para la caída y el render en alta; `--final` hace loudnorm de dos pasadas a -14 LUFS / -1 dBTP. Escribe
+  `<mezcla>.pistas.json`. `mix_audio.py` remite a él para piezas con pistas.
+- `borrador.py sellar --mezcla <wav>`: compara la mezcla con las pistas de la versión en vivo, sus opciones aplicadas y
+  los volúmenes aprobados (`audio_differs`, `volumes_differ`) y escribe `audioTracks` en el sidecar. `references/ronda.md`
+  y `references/frameback.md` § Aprobar una versión en vivo.
+- Contrato definitivo de Frameback (PROTOCOL §9.14.5): `speed` por pista no existe en vivo, así que sale del manifiesto y
+  una pista con `speed` ≠ 1 hace que `armar --pistas auto` caiga a la mezcla en uno (con `si`, error); `path` solo
+  `.m4a`, `.mp4`, `.aac`, `.wav` o `.mp3`; tope de 32 entradas de audio de ffmpeg por segundo (los clips seguidos que
+  saltan hasta 3 s por su archivo comparten una): error en `armar` con pistas en vivo y aviso en `revisar`. El volumen
+  por pista no sube un tramo en -60 dB. Frameback rechaza con `audio_tracks_differ` un `audioTracks` que no coincide.
+
 ## 0.18.1 — 2026-12-25
 - La plantilla de Remotion trae una marca neutra de relleno (colores, tipografías y monograma) en lugar de la del autor.
   Reemplázala por la tuya en tu perfil; las copias que ya viven en un perfil no cambian.

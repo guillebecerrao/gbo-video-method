@@ -20,6 +20,13 @@ La skill no sabe de composiciones: el traductor de cada composición convierte s
         --extras <graficos.json>: suma gráficos hechos aparte, que no están en las props
     python3 scripts/ronda.py soporta live.options [--port 4747]
         pregunta al Frameback de ese puerto (127.0.0.1) si soporta esa capacidad antes de pedir `casillas`; sale 0 o 1
+    python3 scripts/ronda.py mezclar <escena.json> -o <mezcla.wav> [--final] [--aplicado opcion=true|false …]
+        mezcla las pistas de audio de la escena (`audio` como lista) en un WAV de 48 kHz estéreo; con --final, además
+        loudnorm de dos pasadas (-14 LUFS, -1 dBTP): es la mezcla del render en alta. `--aplicado` deja fuera las pistas
+        cuyo grupo quedó apagado. Escribe `<mezcla>.pistas.json` con lo sumado, que `borrador.py sellar --mezcla` compara
+        con la versión en vivo
+    (armar ... --pistas auto|si|no [--port 4747]: pistas separadas en el manifiesto si Frameback declara
+        `live.audio-tracks`; si no, las mezcla en un solo audio)
 
 Requiere ffmpeg/ffprobe; Pillow para subtítulos; npx remotion para capas `remotion`.
 """
@@ -64,6 +71,20 @@ IDENT_HELP = "de 1 a 64 letras, dígitos, _ . o -, empezando por letra o dígito
 MAX_OPTIONS = 16
 MAX_GROUPS = 16           # por opción
 MAX_LABEL = 80
+# Pistas de audio de la versión en vivo (capacidad `live.audio-tracks`; topes y rangos de Frameback)
+MAX_TRACKS = 8
+MAX_AUDIO_CLIPS = 500     # en total
+MAX_GAIN_KEYS = 5000      # en total
+MAX_CLIPS_AT_ONCE = 8     # clips sonando a la vez, entre todas las pistas
+GAIN_RANGE = (-60.0, 12.0)  # dB: `gain[].dB` y `master`
+SILENCE_DB = -60          # una ganancia <= esto es silencio (ganancia 0)
+VOLUME_RANGE = (-24, 12)  # dB enteros: volumen por pista que fija el creador en la página (`live.track-volume`)
+MIN_SPEED, MAX_SPEED = 0.25, 4.0
+MAX_AUDIO_INPUTS = 32     # entradas de audio de ffmpeg por segundo de versión (PROTOCOL §9.14.5)
+MAX_SKIP = 3.0            # s: dos clips seguidos que saltan hasta esto por su archivo comparten una entrada
+AUDIO_EXTS = {".m4a", ".mp4", ".aac", ".wav", ".mp3"}
+MIX_RATE = 48000
+MIX_VERSION = 1           # sube si cambia la técnica de mezcla: invalida la caché
 
 
 class EscenaError(Exception):
@@ -129,15 +150,15 @@ class Cache:
         return p
 
 
-def link_into(src: Path, folder: Path) -> str:
-    dst = folder / "media" / src.name
+def link_into(src: Path, folder: Path, name: str | None = None) -> str:
+    dst = folder / "media" / (name or src.name)
     dst.parent.mkdir(parents=True, exist_ok=True)
     if not dst.exists():
         try:
             os.link(src, dst)
         except OSError:
             shutil.copy2(src, dst)
-    return f"media/{src.name}"
+    return f"media/{dst.name}"
 
 
 # ── escena ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -158,10 +179,19 @@ def load(path: Path) -> dict:
         s["path"] = rel(s["path"])
         if not s["path"].exists():
             raise EscenaError(f"fuente {sid}: no existe {s['path']}")
-    if "audio" in esc:
-        esc["audio"]["path"] = rel(esc["audio"]["path"])
-        if not esc["audio"]["path"].exists():
-            raise EscenaError(f"audio: no existe {esc['audio']['path']}")
+    if esc.get("audio") in (False, None):
+        esc.pop("audio", None)
+    if isinstance(esc.get("audio"), list):
+        check_tracks(esc, rel)
+    else:
+        if "master" in esc:
+            raise EscenaError("master solo vale con audio como lista de pistas")
+        if "audio" in esc:
+            if not isinstance(esc["audio"], dict):
+                raise EscenaError("audio debe ser {path, start?}, una lista de pistas o false")
+            esc["audio"]["path"] = rel(esc["audio"]["path"])
+            if not esc["audio"]["path"].exists():
+                raise EscenaError(f"audio: no existe {esc['audio']['path']}")
     for i, L in enumerate(esc.get("layers", [])):
         k = L.get("kind")
         if k not in KINDS:
@@ -201,6 +231,7 @@ def check_options(esc: dict) -> None:
     if len(opts) > MAX_OPTIONS:
         raise EscenaError(f"{len(opts)} opciones: Frameback admite {MAX_OPTIONS}")
     present = {L["group"] for L in esc.get("layers", []) if "group" in L}
+    present |= {t["group"] for t in scene_tracks(esc) if "group" in t}
     ids, owner = set(), {}
     for i, o in enumerate(opts):
         if not isinstance(o, dict):
@@ -231,10 +262,10 @@ def check_options(esc: dict) -> None:
             raise EscenaError(f"opción {oid}: default es obligatorio y va true o false")
 
 
-def live_options(options: list[dict], layers: list[dict]) -> list[dict]:
+def live_options(options: list[dict], layers: list[dict], tracks: list[dict] = ()) -> list[dict]:
     """Las opciones del manifiesto: sin los grupos que se quedaron sin capas (descartadas al armar) ni las opciones
-    que se quedaron sin grupos."""
-    present = {L["group"] for L in layers if "group" in L}
+    que se quedaron sin grupos. Una pista con `group` cuenta como una capa."""
+    present = {L["group"] for L in layers if "group" in L} | {t["group"] for t in tracks if "group" in t}
     out = []
     for o in options:
         groups = [g for g in o["groups"] if g in present]
@@ -324,6 +355,357 @@ def simultaneous(layers: list[dict], key=lambda L: L["source"]) -> int:
         live[s] = live.get(s, 0) + (1 if on else -1)
         peak = max(peak, sum(1 for v in live.values() if v > 0))
     return peak
+
+
+
+# ── pistas de audio ───────────────────────────────────────────────────────────────────────────────────────────────
+
+def scene_tracks(esc: dict) -> list[dict]:
+    a = esc.get("audio")
+    return a if isinstance(a, list) else []
+
+
+def _num(x, what: str, lo: float | None = None, hi: float | None = None) -> float:
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+        raise EscenaError(f"{what}: debe ser un número ({x!r})")
+    if (lo is not None and x < lo) or (hi is not None and x > hi):
+        raise EscenaError(f"{what}: {x} fuera de rango ({lo} a {hi})")
+    return float(x)
+
+
+def check_tracks(esc: dict, rel) -> None:
+    """`audio` como lista de pistas (+ `master`): valida y normaliza en el sitio (números a float, `gain` y `speed` con
+    su valor por omisión, `path` absoluto). Los topes de total (clips, claves, a la vez) los miden `revisar` y `armar`."""
+    tracks, dur = esc["audio"], esc["duration"]
+    esc["master"] = _num(esc.get("master", 0), "master", *GAIN_RANGE)
+    if not tracks:
+        raise EscenaError("audio: la lista de pistas está vacía")
+    if len(tracks) > MAX_TRACKS:
+        raise EscenaError(f"{len(tracks)} pistas de audio: Frameback admite {MAX_TRACKS}")
+    ids = set()
+    for n, t in enumerate(tracks):
+        if not isinstance(t, dict):
+            raise EscenaError(f"pista {n}: debe ser un objeto {{id, label, path, clips, gain?}}")
+        tid = t.get("id")
+        if not is_ident(tid):
+            raise EscenaError(f"pista {n}: id {tid!r} inválido ({IDENT_HELP})")
+        if tid in ids:
+            raise EscenaError(f"pista {tid}: id repetido")
+        ids.add(tid)
+        label = t.get("label")
+        if not isinstance(label, str) or not label.strip() or len(label) > MAX_LABEL or not label.isprintable():
+            raise EscenaError(f"pista {tid}: label obligatorio, un texto de 1 a {MAX_LABEL} caracteres")
+        if "group" in t and not is_ident(t["group"]):
+            raise EscenaError(f"pista {tid}: group {t['group']!r} inválido ({IDENT_HELP})")
+        if not isinstance(t.get("path"), str):
+            raise EscenaError(f"pista {tid}: falta path")
+        t["path"] = rel(t["path"])
+        if t["path"].suffix.lower() not in AUDIO_EXTS:
+            raise EscenaError(f"pista {tid}: {t['path'].suffix or 'sin extensión'} no vale; Frameback admite "
+                              f"{', '.join(sorted(AUDIO_EXTS))}")
+        if not t["path"].exists():
+            raise EscenaError(f"pista {tid}: no existe {t['path']}")
+        t["speed"] = _num(t.get("speed", 1), f"pista {tid}: speed", MIN_SPEED, MAX_SPEED)
+        clips = t.get("clips")
+        if not isinstance(clips, list) or not clips:
+            raise EscenaError(f"pista {tid}: clips debe ser una lista no vacía")
+        prev_end = None
+        for j, c in enumerate(clips):
+            if not isinstance(c, dict):
+                raise EscenaError(f"pista {tid}, clip {j}: debe ser {{start, end, srcStart}}")
+            a, b = _num(c.get("start"), f"pista {tid}, clip {j}: start"), _num(c.get("end"), f"pista {tid}, clip {j}: end")
+            src = _num(c.get("srcStart", 0), f"pista {tid}, clip {j}: srcStart", 0)
+            if not (0 <= a < b <= dur + 1e-6):
+                raise EscenaError(f"pista {tid}, clip {j}: se exige 0 <= start < end <= duration ({a}, {b}, {dur})")
+            if prev_end is not None and a < prev_end - 1e-9:
+                raise EscenaError(f"pista {tid}, clip {j}: empieza en {a} s, antes de que termine el anterior "
+                                  f"({prev_end} s); los clips van ordenados y sin solaparse")
+            prev_end = b
+            clips[j] = {"start": a, "end": b, "srcStart": src}
+        gain = t.get("gain", [])
+        if not isinstance(gain, list):
+            raise EscenaError(f"pista {tid}: gain debe ser una lista de [t, dB]")
+        norm = []
+        for j, g in enumerate(gain):
+            if not isinstance(g, (list, tuple)) or len(g) != 2:
+                raise EscenaError(f"pista {tid}, gain {j}: debe ser [t, dB]")
+            gt, gdb = _num(g[0], f"pista {tid}, gain {j}: t"), _num(g[1], f"pista {tid}, gain {j}: dB", *GAIN_RANGE)
+            if norm and not gt > norm[-1][0]:
+                raise EscenaError(f"pista {tid}: las claves de gain van en t estrictamente creciente "
+                                  f"({gt} después de {norm[-1][0]})")
+            norm.append([gt, gdb])
+        t["gain"] = norm
+
+
+def audio_stats(tracks: list[dict]) -> dict:
+    clips = [c for t in tracks for c in t["clips"]]
+    return {"tracks": len(tracks), "clips": len(clips), "keys": sum(len(t["gain"]) for t in tracks),
+            "at_once": simultaneous(clips, key=id) if clips else 0}
+
+
+def audio_input_peak(tracks: list[dict], duration: float) -> int:
+    """Máximo de entradas de audio de ffmpeg que Frameback abre en una ventana de 1 s de la versión. Los clips seguidos de
+    una pista que avanzan por su archivo (el siguiente arranca en `srcStart` >= donde terminó el anterior en la fuente, a
+    no más de MAX_SKIP s) comparten una entrada; cada grupo cuenta una vez en cada ventana [n, n+1) que toca."""
+    n = int(math.ceil(duration)) + 1
+    load = [0] * (n + 1)
+    for t in tracks:
+        groups: list[list[float]] = []   # [start, end] de cada grupo
+        prev = None
+        for c in t["clips"]:
+            if prev is not None:
+                gap = c["srcStart"] - (prev["srcStart"] + (prev["end"] - prev["start"]))
+                if -1e-6 <= gap <= MAX_SKIP + 1e-6:
+                    groups[-1][1] = c["end"]
+                    prev = c
+                    continue
+            groups.append([c["start"], c["end"]])
+            prev = c
+        for a, b in groups:
+            for w in range(int(math.floor(a)), min(n, int(math.ceil(b)))):
+                load[w] += 1
+    return max(load)
+
+
+def check_audio_limits(tracks: list[dict]) -> None:
+    st = audio_stats(tracks)
+    for n, cap, what in ((st["clips"], MAX_AUDIO_CLIPS, "clips de audio"), (st["keys"], MAX_GAIN_KEYS, "claves de gain"),
+                         (st["at_once"], MAX_CLIPS_AT_ONCE, "clips de audio a la vez")):
+        if n > cap:
+            raise EscenaError(f"{n} {what}: Frameback admite {cap}")
+
+
+def media_name(t: dict) -> str:
+    """Nombre del archivo de una pista dentro de `media/` del manifiesto (único por id; el nombre original puede repetirse)."""
+    return f"pista-{t['id']}{Path(t['path']).suffix.lower()}"
+
+
+def parse_volumes(pairs: list[str] | None, tracks: list[dict]) -> dict:
+    """`--volumen id=dB` (repetible): dB entero por pista (-24 a +12). Se suma al gain de la pista; nunca va al gain de la escena."""
+    out: dict = {}
+    ids = {t["id"] for t in tracks}
+    for pair in pairs or []:
+        name, sep, value = pair.partition("=")
+        try:
+            db = int(value)
+        except ValueError:
+            db = None
+        if not sep or db is None or name in out:
+            raise EscenaError(f"--volumen espera id=dB (entero), sin repetir: {pair!r}")
+        if name not in ids:
+            raise EscenaError(f"--volumen: la escena no tiene la pista {name} (hay {', '.join(sorted(ids))})")
+        if not VOLUME_RANGE[0] <= db <= VOLUME_RANGE[1]:
+            raise EscenaError(f"--volumen {name}={db}: va de {VOLUME_RANGE[0]} a +{VOLUME_RANGE[1]} dB")
+        out[name] = db
+    return out
+
+
+def with_volumes(tracks: list[dict], volumes: dict | None) -> list[dict]:
+    return [{**t, "volume": volumes[t["id"]]} if volumes and volumes.get(t["id"]) else dict(t) for t in tracks]
+
+
+def tracks_decl(tracks: list[dict], master: float) -> dict:
+    """Lo que se declara de las pistas sumadas, igual en el manifiesto, en `pistas.json` y en el `audioTracks` del sidecar
+    del render: Frameback compara estos valores uno a uno."""
+    return {"master": master, "tracks": [{"id": t["id"], "path": f"media/{media_name(t)}",
+                                          "clips": [dict(c) for c in t["clips"]], "gain": [list(g) for g in t["gain"]],
+                                          **({"volume": t["volume"]} if t.get("volume") else {})}
+                                         for t in tracks]}
+
+
+def manifest_audio(esc: dict, out: Path) -> dict:
+    """Formato del manifiesto con pistas (el único lugar donde se escribe; provisional hasta el PROTOCOL de Frameback):
+    `audio` es la lista de pistas y `master` va al lado, en la raíz."""
+    tracks = []
+    for t in esc["audio"]:
+        link_into(t["path"], out, media_name(t))
+        tracks.append({"id": t["id"], "label": t["label"], "path": f"media/{media_name(t)}",
+                       **({"group": t["group"]} if "group" in t else {}),
+                       "clips": [dict(c) for c in t["clips"]], "gain": [list(g) for g in t["gain"]]})
+    return {"audio": tracks, "master": esc["master"]}
+
+
+def parse_applied(pairs: list[str] | None) -> dict | None:
+    if pairs is None:
+        return None
+    out: dict = {}
+    for pair in pairs:
+        name, sep, value = pair.partition("=")
+        if not sep or not name or value not in ("true", "false") or name in out:
+            raise EscenaError(f"--aplicado espera opcion=true|false, sin repetir: {pair!r}")
+        out[name] = value == "true"
+    return out
+
+
+def active_tracks(tracks: list[dict], options: list[dict], applied: dict | None) -> list[dict]:
+    """Las pistas que se suman: se quedan fuera las de un grupo cuya opción está apagada (lo aplicado; si falta, el
+    `default` de la opción)."""
+    applied = applied or {}
+    off = {g for o in options for g in o["groups"] if not applied.get(o["id"], o.get("default", True))}
+    return [t for t in tracks if t.get("group") not in off]
+
+
+def audio_spec(audio: dict) -> dict:
+    """La especificación que determina el sonido de la mezcla (clave de caché; incluye cada archivo)."""
+    return {"master": audio["master"], "tracks": [
+        {"id": t["id"], "file": file_key(Path(t["path"])), "speed": t["speed"], "clips": t["clips"], "gain": t["gain"],
+        "volume": t.get("volume", 0)} for t in audio["tracks"]]}
+
+
+def gain_expr(keys: list[list[float]]) -> str | None:
+    """Expresión de `volume` (eval=frame, `t` = segundo de la versión) de la envolvente: lineal en dB entre claves, el
+    valor de la primera antes de ella y el de la última después; <= -60 dB es silencio. Un árbol binario de `if(lt(t,…))`
+    (profundidad log2 n) en lugar de una suma de n términos. None si es 0 dB constante."""
+    if all(abs(g) < 1e-12 for _, g in keys):
+        return None
+    f = lambda x: f"{x:.12g}"
+    amp = lambda db: 0.0 if db <= SILENCE_DB else 10 ** (db / 20)
+    segs: list[tuple[float, str]] = []   # (inicio, expresión) de cada tramo; el primero empieza en -inf
+    segs.append((float("-inf"), f(amp(keys[0][1]))))
+    for (t0, g0), (t1, g1) in zip(keys, keys[1:]):
+        if g0 == g1:
+            segs.append((t0, f(amp(g0))))
+        else:
+            db = f"({f(g0)}+{f((g1 - g0) / (t1 - t0))}*(t-{f(t0)}))"
+            segs.append((t0, f"if(lte({db},{SILENCE_DB}),0,pow(10,{db}/20))"))
+    segs.append((keys[-1][0], f(amp(keys[-1][1]))))
+
+    def tree(lo: int, hi: int) -> str:
+        if hi - lo == 1:
+            return segs[lo][1]
+        mid = (lo + hi) // 2
+        return f"if(lt(t,{f(segs[mid][0])}),{tree(lo, mid)},{tree(mid, hi)})"
+    return tree(0, len(segs))
+
+
+def probe_channels(p: Path) -> int:
+    r = subprocess.run([FP, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0",
+                        str(p)], capture_output=True, text=True)
+    try:
+        return int(r.stdout.strip().split(",")[0])
+    except ValueError:
+        raise EscenaError(f"{p}: no tiene audio") from None
+
+
+def render_mix(audio: dict, duration: float, dst: Path) -> None:
+    """Suma las pistas a 48 kHz estéreo, sin otra dinámica. Cada pista es un `concat` de silencios y clips de largo exacto
+    en muestras (cada clip: su propio `-ss` de entrada, resample, atempo si speed≠1, apad+atrim); la envolvente va con
+    `volume=eval=frame` sobre la pista entera y `amix=normalize=0` suma. Memoria y tiempo lineales en la duración."""
+    SR = MIX_RATE
+    T = round(duration * SR)
+    inputs: list[str] = []
+    lines: list[str] = []
+    outs = []
+    for ti, t in enumerate(audio["tracks"]):
+        chans = probe_channels(Path(t["path"]))
+        pan = {1: "pan=stereo|c0=c0|c1=c0,", 2: ""}.get(chans, "pan=stereo|c0=c0|c1=c1,")   # mono: igual en L y R
+        sp = t["speed"]
+        tempo = ""
+        if abs(sp - 1) > 1e-9:
+            tempo = ("atempo=0.5," + f"atempo={sp / 0.5:.9f}," if sp < 0.5 else f"atempo={sp:.9f},")
+        parts, pos = [], 0
+        for ci, c in enumerate(t["clips"]):
+            S, E = round(c["start"] * SR), min(T, round(c["end"] * SR))
+            S = max(S, pos)
+            if E <= S:
+                continue
+            if S > pos:
+                lines.append(f"anullsrc=r={SR}:cl=stereo,atrim=end_sample={S - pos},asetpts=PTS-STARTPTS[g{ti}_{ci}]")
+                parts.append(f"[g{ti}_{ci}]")
+            k = len(inputs) // 4
+            inputs += ["-ss", f"{c['srcStart']:.6f}", "-i", str(t["path"])]
+            n = E - S
+            lines.append(f"[{k}:a]aresample={SR},{pan}aformat=sample_fmts=fltp:channel_layouts=stereo,{tempo}"
+                         f"apad=whole_len={n},atrim=end_sample={n},asetpts=PTS-STARTPTS[c{ti}_{ci}]")
+            parts.append(f"[c{ti}_{ci}]")
+            pos = E
+        if pos < T:
+            lines.append(f"anullsrc=r={SR}:cl=stereo,atrim=end_sample={T - pos},asetpts=PTS-STARTPTS[g{ti}_end]")
+            parts.append(f"[g{ti}_end]")
+        post = ""
+        if (expr := gain_expr(t["gain"])):
+            # cuadros de 10 ms: la envolvente escalona cada 10 ms (un cuadro de 1024 muestras sería de 21 ms)
+            post = f",asetnsamples=n={SR // 100}:p=0,volume='{expr}':eval=frame:precision=float"
+        if t.get("volume"):   # volumen por pista del creador: ganancia constante además del gain. Multiplica después de la
+            # envolvente, así que donde el gain es -60 (silencio, ganancia 0) el volumen no lo sube.
+            post += f",volume={t['volume']}dB"
+        lines.append(f"{''.join(parts)}concat=n={len(parts)}:v=0:a=1{post}[t{ti}]")
+        outs.append(f"[t{ti}]")
+    tail = f"volume={audio['master']:.6f}dB," if abs(audio["master"]) > 1e-12 else ""
+    if len(outs) == 1:
+        lines.append(f"{outs[0]}{tail}atrim=end_sample={T}[out]")
+    else:
+        lines.append(f"{''.join(outs)}amix=inputs={len(outs)}:normalize=0:duration=longest,{tail}atrim=end_sample={T}[out]")
+    with tempfile.TemporaryDirectory() as td:
+        script = Path(td) / "mezcla.filter"
+        script.write_text(";\n".join(lines))
+        for opt in ("-/filter_complex", "-filter_complex_script"):   # ffmpeg 7+ / anteriores
+            try:
+                run([FF, "-nostdin", "-v", "error", "-y", *inputs, opt, str(script), "-map", "[out]",
+                     "-c:a", "pcm_f32le", "-ar", str(SR), "-ac", "2", str(dst)])
+                break
+            except EscenaError as e:
+                if "Unrecognized option" not in str(e) or opt != "-/filter_complex":
+                    raise
+
+
+LOUDNORM = "I=-14:TP=-1:LRA=11"
+
+
+def loudnorm_two_pass(src: Path, dst: Path) -> None:
+    """-14 LUFS integrados, true peak -1 dBTP: medir y aplicar (lineal si cabe). loudnorm sube a 192 kHz: se vuelve a 48."""
+    r = subprocess.run([FF, "-nostdin", "-hide_banner", "-i", str(src), "-af", f"loudnorm={LOUDNORM}:print_format=json",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", r.stderr, re.S)
+    if r.returncode or not m:
+        raise EscenaError(f"loudnorm (medición) falló: {r.stderr.strip()[-400:]}")
+    d = json.loads(m.group(0))
+    try:
+        vals = {k: float(d[k]) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")}
+    except (KeyError, ValueError):
+        raise EscenaError("loudnorm no devolvió la medición esperada") from None
+    if not all(math.isfinite(v) for v in vals.values()):
+        raise EscenaError("la mezcla es silencio: no hay nada que normalizar")
+    af = (f"loudnorm={LOUDNORM}:measured_I={vals['input_i']}:measured_TP={vals['input_tp']}:measured_LRA={vals['input_lra']}"
+          f":measured_thresh={vals['input_thresh']}:offset={vals['target_offset']}:linear=true,aresample={MIX_RATE}")
+    run([FF, "-nostdin", "-v", "error", "-y", "-i", str(src), "-af", af, "-c:a", "pcm_s24le", "-ar", str(MIX_RATE), str(dst)])
+
+
+def mix_tracks(cache: Cache, audio: dict, duration: float, final: bool = False) -> Path:
+    """La mezcla de las pistas (`audio` = {"master", "tracks"}) en un WAV de la caché: lo usan la caída de `armar` y el
+    render en alta (`mezclar`). `final` añade loudnorm de dos pasadas. Clave: la especificación, la duración, `final` y
+    la versión del mezclador, así que una mezcla sin cambios no se rehace."""
+    key = sha({"mix": audio_spec(audio), "dur": duration, "final": bool(final), "v": MIX_VERSION})
+    if final:
+        base = mix_tracks(cache, audio, duration, False)
+        return cache.get(key, ".wav", lambda tmp: loudnorm_two_pass(base, tmp))
+    return cache.get(key, ".wav", lambda tmp: render_mix(audio, duration, tmp))
+
+
+def mix_aac(cache: Cache, audio: dict, duration: float) -> Path:
+    """La caída de `armar`: la mezcla (sin loudnorm) en AAC, como hoy `audio_cut`."""
+    wav = mix_tracks(cache, audio, duration)
+    key = sha({"aac": wav.name, "v": 1})
+    return cache.get(key, ".m4a", lambda tmp: run([FF, "-nostdin", "-v", "error", "-y", "-i", str(wav), "-vn", "-c:a", "aac",
+                                                   "-b:a", "192k", str(tmp)]))
+
+
+def use_native_tracks(mode: str, port: int, tracks: list[dict] = (), log=print) -> bool:
+    slow = any(abs(t["speed"] - 1) > 1e-9 for t in tracks)
+    if mode == "si":
+        if slow:
+            raise EscenaError("speed por pista no existe en Frameback: no se pueden mandar pistas en vivo (usa --pistas no)")
+        return True
+    if mode == "auto" and slow:
+        log("  aviso: speed por pista no existe en Frameback: audio mezclado en uno")
+        return False
+    if mode == "no":
+        log("  audio mezclado en uno (--pistas no)")
+        return False
+    ok, why = supports("live.audio-tracks", port)
+    if not ok:
+        log(f"  aviso: Frameback sin live.audio-tracks: audio mezclado en uno ({why})")
+    return ok
 
 
 # ── piezas ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -466,7 +848,8 @@ def default_size(design) -> tuple[int, int]:
 
 # ── armar ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: int, log=print) -> dict:
+def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: int, log=print,
+          native_tracks: bool = True, volumes: dict | None = None) -> dict:
     W, H = size
     dw, dh = esc["design"]
     k = W / dw
@@ -555,12 +938,36 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
 
     layers = drop_invalid(layers, esc["duration"], fps)
     check_limits(esc["duration"], layers)
+    tracks = scene_tracks(esc)
+    check_audio_limits(tracks)
 
     man = {"version": 1, "duration": esc["duration"], "fps": fps, "size": [W, H], "speed": speed,
            "sources": sources, "layers": layers}
-    if options := live_options(esc.get("options", []), layers):
+    if options := live_options(esc.get("options", []), layers, tracks if native_tracks else []):
         man["options"] = options
-    if "audio" in esc:
+    if tracks and native_tracks:
+        if (n := audio_input_peak(tracks, esc["duration"])) > MAX_AUDIO_INPUTS:
+            raise EscenaError(f"{n} entradas de audio en un mismo segundo: Frameback admite {MAX_AUDIO_INPUTS} "
+                              "(clips seguidos de una pista que saltan hasta 3 s por su archivo comparten una)")
+        if volumes:
+            log("  aviso: --volumen se ignora con pistas en vivo: lo aplica Frameback")
+        man.update(manifest_audio(esc, out))
+    elif tracks:
+        # Caída: un Frameback sin `live.audio-tracks` rechaza la lista. Se mezcla todo en un audio (master incluido, sin
+        # loudnorm); las casillas de audio no tienen efecto. `pistas.json` queda en la carpeta (Frameback no lo lee) para sellar.
+        t0 = time.time()
+        # Las pistas de un grupo cuya opción viene apagada por defecto no se suman, igual que en `mezclar` sin --aplicado.
+        if any("group" in t for t in tracks):
+            log("  aviso: las casillas de grupos de audio no tienen efecto en el audio mezclado en uno "
+                "(se usa el default de cada opción)")
+        tracks = with_volumes(active_tracks(tracks, esc.get("options", []), None), volumes)
+        if not tracks:
+            raise EscenaError("con el default de las opciones no queda ninguna pista que sumar")
+        man["audio"] = {"path": link_into(mix_aac(cache, {"master": esc["master"], "tracks": tracks}, esc["duration"]), out)}
+        (out / "pistas.json").write_text(json.dumps({**tracks_decl(tracks, esc["master"]), "caida": True},
+                                                    ensure_ascii=False, indent=1))
+        log(f"  audio: {len(tracks)} pistas mezcladas en una ({time.time() - t0:.1f} s)")
+    elif "audio" in esc:
         man["audio"] = {"path": link_into(audio_cut(cache, esc["audio"], esc["duration"]), out)}
     text = json.dumps(man, ensure_ascii=False, indent=1)
     if len(text.encode()) > MAX_MANIFEST:
@@ -767,6 +1174,36 @@ def parse_size(s: str) -> tuple[int, int]:
     return w, h
 
 
+def mezclar(esc: dict, args) -> int:
+    all_tracks = scene_tracks(esc)
+    if not all_tracks:
+        raise EscenaError("la escena no tiene pistas de audio (audio como lista)")
+    applied = parse_applied(args.aplicado)
+    unknown = [k for k in applied or {} if k not in {o["id"] for o in esc.get("options", [])}]
+    if unknown:
+        raise EscenaError(f"--aplicado: la escena no tiene las opciones {', '.join(unknown)}")
+    tracks = with_volumes(active_tracks(all_tracks, esc.get("options", []), applied),
+                          parse_volumes(args.volumen, all_tracks))
+    if not tracks:
+        raise EscenaError("con esas opciones no queda ninguna pista que sumar")
+    check_audio_limits(tracks)
+    audio = {"master": esc["master"], "tracks": tracks}
+    t = time.time()
+    cache = Cache(args.cache or args.escena.resolve().parent / "rondas")
+    wav = mix_tracks(cache, audio, esc["duration"], args.final)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    if subprocess.run(["cp", "-c", str(wav), str(args.out)], capture_output=True).returncode:   # clon APFS; si no, copia
+        shutil.copyfile(wav, args.out)
+    side = args.out.with_suffix(".pistas.json")
+    decl = tracks_decl(tracks, esc["master"])
+    for d, tr in zip(decl["tracks"], tracks):
+        d.update(label=tr["label"], speed=tr["speed"], file=str(tr["path"]), **({"group": tr["group"]} if "group" in tr else {}))
+    side.write_text(json.dumps({**decl, "final": bool(args.final), "duration": esc["duration"]}, ensure_ascii=False, indent=1))
+    print(f"mezcla: {args.out} · {', '.join(t['id'] for t in tracks)} · {'final (-14 LUFS)' if args.final else 'sin loudnorm'} · "
+          f"{args.out.stat().st_size / 1048576:.0f} MiB · caché {cache.hits} reutilizados, {cache.made} nuevos · {time.time() - t:.1f} s")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -777,6 +1214,21 @@ def main() -> int:
                                                     "9:16 → 576x1024")
     a.add_argument("--proxy-h", type=int, default=540, help="alto de las copias livianas (def. 540)")
     a.add_argument("--cache", type=Path, help="def. <proyecto>/edit/rondas/ (el taller)")
+    a.add_argument("--pistas", choices=("auto", "si", "no"), default="auto",
+                   help="audio como lista de pistas: auto pregunta a Frameback (live.audio-tracks); no las mezcla en uno")
+    a.add_argument("--port", type=parse_port, default=4747, help="puerto de Frameback para --pistas auto (def. 4747)")
+    a.add_argument("--volumen", nargs="+", action="extend", metavar="ID=dB",
+                   help="volumen por pista (entero, -24 a +12) que el creador fijó en la página; solo lo aplica la caída "
+                        "a audio único (con pistas en vivo lo aplica Frameback)")
+    z = sp.add_parser("mezclar", help="mezcla las pistas de audio de la escena en un WAV")
+    z.add_argument("escena", type=Path)
+    z.add_argument("-o", "--out", type=Path, required=True, help="WAV de salida")
+    z.add_argument("--final", action="store_true", help="loudnorm de dos pasadas: -14 LUFS, -1 dBTP (render en alta)")
+    z.add_argument("--aplicado", nargs="+", action="extend", metavar="OPCION=true|false",
+                   help="deja fuera las pistas cuyo grupo quedó apagado (lo que falta usa el default de la opción)")
+    z.add_argument("--volumen", nargs="+", action="extend", metavar="ID=dB",
+                   help="volumen por pista (entero, -24 a +12) del pedido aprobado; se suma al gain de la pista")
+    z.add_argument("--cache", type=Path, help="def. <carpeta de la escena>/rondas")
     r = sp.add_parser("revisar", help="valida la escena sin armar nada")
     r.add_argument("escena", type=Path)
     t = sp.add_parser("traducir", help="props de una composición → escena, con su traductor")
@@ -813,6 +1265,8 @@ def main() -> int:
             print(f"escena: {args.out} · {len(esc.get('layers', []))} capas · {esc['duration']} s · {time.time() - t:.1f} s")
             return 0
         esc = load(args.escena)
+        if args.cmd == "mezclar":
+            return mezclar(esc, args)
         if args.cmd == "revisar":
             n = sum(len(sub_lines(L)) if L["kind"] == "subs" else 1 for L in esc.get("layers", []))
             vids = [L for L in esc.get("layers", []) if L["kind"] == "video"]
@@ -820,11 +1274,21 @@ def main() -> int:
             nk = sum(len(L.get("keys", [])) for L in lays)
             na = animated_at_once(lays)
             on = simultaneous([L for L in lays if L["kind"] != "subs"], key=id) + (1 if any(L["kind"] == "subs" for L in lays) else 0)
+            if (ats := scene_tracks(esc)):
+                st = audio_stats(ats)
+                print(f"audio: {st['tracks']} pistas, {st['clips']} clips, {st['keys']} claves de gain, "
+                      f"hasta {st['at_once']} clips a la vez, master {esc['master']} dB")
             print(f"ok: {n} capas ({len(vids)} de video, {sum(1 for L in lays if 'keys' in L)} con claves), "
                   f"{simultaneous(vids)} fuentes a la vez, hasta {on} capas visibles a la vez, {nk} claves, "
                   f"{na} animándose a la vez, {esc['duration']} s")
             bad = [(n > MAX_LAYERS, f"pasa el tope de {MAX_LAYERS} capas"), (on > MAX_ON_SCREEN, f"más de {MAX_ON_SCREEN} visibles"),
                    (nk > MAX_KEYS, f"más de {MAX_KEYS} claves"), (na > MAX_ANIMATED, f"más de {MAX_ANIMATED} animándose a la vez")]
+            ast = audio_stats(scene_tracks(esc))
+            peak = audio_input_peak(scene_tracks(esc), esc["duration"]) if scene_tracks(esc) else 0
+            bad += [(peak > MAX_AUDIO_INPUTS, f"más de {MAX_AUDIO_INPUTS} entradas de audio en un segundo ({peak})"),
+                    (ast["clips"] > MAX_AUDIO_CLIPS, f"más de {MAX_AUDIO_CLIPS} clips de audio"),
+                    (ast["keys"] > MAX_GAIN_KEYS, f"más de {MAX_GAIN_KEYS} claves de gain"),
+                    (ast["at_once"] > MAX_CLIPS_AT_ONCE, f"más de {MAX_CLIPS_AT_ONCE} clips de audio a la vez")]
             for b, msg in bad:
                 if b:
                     print(f"aviso: {msg} (Frameback)", file=sys.stderr)
@@ -837,9 +1301,11 @@ def main() -> int:
         if args.out.exists():
             raise EscenaError(f"{args.out} ya existe: una ronda no se reescribe, va en la versión siguiente")
         t = time.time()
+        native = use_native_tracks(args.pistas, args.port, scene_tracks(esc)) if scene_tracks(esc) else True
         cache = Cache(args.cache or default_cache(args.out))
         work = args.out.with_name(args.out.name + ".tmp")   # Frameback no reconoce este nombre: no ve rondas a medias
-        man = build(esc, work, args.size or default_size(esc["design"]), cache, args.proxy_h)
+        man = build(esc, work, args.size or default_size(esc["design"]), cache, args.proxy_h, native_tracks=native,
+                    volumes=parse_volumes(args.volumen, scene_tracks(esc)) if args.volumen else None)
         os.rename(work, args.out)
         print(f"ronda: {args.out / 'manifest.json'} · {len(man['layers'])} capas · {man['duration']} s · "
               f"caché {cache.hits} reutilizados, {cache.made} nuevos · {time.time() - t:.1f} s")
