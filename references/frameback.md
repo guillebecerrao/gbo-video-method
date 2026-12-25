@@ -178,6 +178,23 @@ siempre (se entrega en alta y «Approve as final» copia ese archivo).
   se renderizó otro montaje (volver a `edl.json`); `duration_differs` / `not_higher` / `not_newer` / `no_render_of` →
   corregir el render; `cannot_check` → el archivo no se puede medir. `no_request` → el creador aprobó otra versión o el
   pedido se canceló (`review.final_request_cancelled`): no reintentar, avisar. Nunca reintentar a ciegas.
+- **Aprobar una versión en vivo** (`…_vNN.round`, `references/ronda.md`; PROTOCOL §9.9.3). Es borrador por naturaleza
+  y se aprueba desde su página:
+  1. Antes de ofrecerlo, comprobar que el servidor de ese puerto lo admite: `python3 scripts/ronda.py soporta
+     live.approve --port N`.
+  2. Al llegar `review.final_requested`, `python3 scripts/borrador.py pedidos <proyecto>` muestra la versión y, si tiene
+     casillas, lo aprobado (p. ej. `chapter-pill=sí, subtitles=no`).
+  3. Renderizar en alta **desde las mismas props** que dieron la escena, con las opciones aprobadas: `chapter-pill` es la
+     prop `pildora` (`false` si se apagó) y `subtitles` apagado es `captions: []`. Los gráficos sumados con `--extras` se
+     pegan en la misma caja y ventana. El nombre lo da `deliver.py --next`, y `--render-of` no se usa.
+  4. `python3 scripts/borrador.py sellar entregas/<pieza>/<render>.mp4 --de entregas/<pieza>/<…>_vNN.round --aplicado
+     chapter-pill=true subtitles=false`. `--aplicado` es obligatorio si la versión tiene casillas, nombra todas y dice lo
+     que **de verdad** aplicaste (no se copia del pedido; sin casillas, no va). El script comprueba nombre y versión,
+     duración (±0,1 s), tamaño, cortes (si la versión tiene su propio `.timeline.json`) y opciones, y deja el sidecar con
+     `renderOf`. Si algo falla, no escribe nada. El render necesita ya su `.timeline.json` junto a él (con los mismos
+     cortes, si la versión en vivo tiene el suyo): `sellar` lo completa, no lo crea.
+  5. `frameback final deliver entregas/<pieza>/<render>.mp4`. El render pasa a final **solo cuando el creador lo aprueba**
+     en su revisión.
 - **No confundir con `--preview`:** un preview sin `--borrador` cuenta como alta para Frameback (solo avisa
   `smallerThan`), y aprobarlo copiaría a final un archivo en baja.
 
