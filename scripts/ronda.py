@@ -129,13 +129,25 @@ def cover_crop(bw: float, bh: float, sw: int, sh: int, fx: float, fy: float) -> 
     return [round((sw - vw) * fx), round((sh - vh) * fy), round(vw), round(vh)]
 
 
+STORE = "contenido"   # almacén por contenido dentro de la caché: <sha256[:32]><ext>
+
+
+def file_digest(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        while block := f.read(1 << 20):
+            h.update(block)
+    return h.hexdigest()[:32]
+
+
 class Cache:
-    """Archivos por clave de contenido; la carpeta de la ronda los enlaza (hardlink, o copia entre discos)."""
+    """Archivos por clave de entradas; la carpeta de la ronda los enlaza (hardlink, o copia entre discos). Además, todo
+    archivo nuevo se guarda por contenido: si otra clave ya produjo los mismos bytes, ambas comparten el archivo."""
 
     def __init__(self, root: Path):
         self.root = root
         root.mkdir(parents=True, exist_ok=True)
-        self.hits = self.made = 0
+        self.hits = self.made = self.same = 0
 
     def get(self, key: str, ext: str, make) -> Path:
         p = self.root / f"{key}{ext}"
@@ -145,9 +157,35 @@ class Cache:
         with tempfile.TemporaryDirectory(dir=self.root) as td:
             tmp = Path(td) / f"tmp{ext}"
             make(tmp)
-            os.replace(tmp, p)
+            self._store(tmp, p, ext)
         self.made += 1
         return p
+
+    def _store(self, tmp: Path, p: Path, ext: str) -> None:
+        try:
+            store = self.root / STORE
+            store.mkdir(exist_ok=True)
+            blob = store / f"{file_digest(tmp)}{ext}"
+            if blob.exists():
+                os.link(blob, p)      # mismo contenido que otro ya guardado: se descarta el recién hecho
+                tmp.unlink()
+                self.same += 1
+                return
+            os.link(tmp, blob)
+            try:
+                os.link(blob, p)
+            except OSError:
+                blob.unlink(missing_ok=True)
+                raise
+            tmp.unlink()
+            return
+        except OSError:               # otro disco o sin hardlinks: como antes, sin almacén
+            pass
+        os.replace(tmp, p)
+
+
+def same_note(cache: Cache) -> str:
+    return f" · {cache.same} {'igual' if cache.same == 1 else 'iguales'} a otro ya guardado" if cache.same else ""
 
 
 def link_into(src: Path, folder: Path, name: str | None = None) -> str:
@@ -738,12 +776,81 @@ def audio_cut(cache: Cache, a: dict, dur: float) -> Path:
 
 
 def code_hash(root: Path) -> str:
+    """Huella de TODO el código de una carpeta (.ts/.tsx/.js/.css/.json fuera de node_modules)."""
     h = hashlib.sha256()
     for p in sorted(root.rglob("*")):
         if "node_modules" in p.parts or not p.is_file() or p.suffix not in {".ts", ".tsx", ".js", ".css", ".json"}:
             continue
         h.update(str(p.relative_to(root)).encode())
         h.update(p.read_bytes())
+    return h.hexdigest()[:20]
+
+
+CODE_ASSET_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ttf", ".otf", ".woff", ".woff2",
+                  ".mp3", ".wav", ".mp4", ".mov", ".webm")
+PROJECT_FILES = ("package.json", "tsconfig.json", "remotion.config.ts", "remotion.config.js", "remotion.config.mjs")
+
+
+def entry_files(proj: Path, entry: Path) -> list[Path] | None:
+    """Archivos del proyecto que `entry` importa de verdad (esbuild del proyecto, metafile); None si no se puede."""
+    esbuild = proj / "node_modules" / ".bin" / "esbuild"
+    if not esbuild.exists():
+        return None
+    with tempfile.TemporaryDirectory() as td:
+        meta = Path(td) / "meta.json"
+        cmd = [str(esbuild), str(Path(entry).resolve()), "--bundle", "--platform=browser", "--format=esm", "--jsx=automatic",
+               "--log-level=error", "--packages=external", f"--metafile={meta}", f"--outfile={Path(td) / 'out.js'}",
+               *(f"--loader:{x}=file" for x in CODE_ASSET_EXT)]
+        r = subprocess.run(cmd, cwd=proj, capture_output=True, text=True)
+        if r.returncode or not meta.exists():
+            return None
+        try:
+            inputs = json.loads(meta.read_text())["inputs"]
+        except (ValueError, KeyError):
+            return None
+    out = []
+    for rel in inputs:
+        f = (proj / rel).resolve()
+        if "node_modules" in f.parts:
+            continue
+        if not f.is_file():
+            return None               # algo que no entiendo (módulo virtual): ante la duda, todo el proyecto
+        out.append(f)
+    return sorted(set(out))
+
+
+def project_hash(proj: Path, entry: Path) -> str:
+    """Huella del proyecto de Remotion para ese entry: solo los archivos que el entry importa, `public/`, la configuración
+    y las versiones de remotion y @remotion/*. Si esbuild falla o no está, la de todo el proyecto (más amplia)."""
+    files = entry_files(proj, entry)
+    if files is None:
+        print(f"  aviso: no pude calcular qué importa {Path(entry).name}; la huella cubre todo el proyecto", file=sys.stderr)
+        return code_hash(proj)
+    proj = proj.resolve()
+    h = hashlib.sha256(b"entry-v1")
+    extra = [proj / n for n in PROJECT_FILES if (proj / n).is_file()]
+    if (proj / "public").is_dir():
+        extra += sorted(p for p in (proj / "public").rglob("*") if p.is_file())
+    for f in sorted(set(files) | set(extra)):
+        name = os.path.relpath(f, proj)   # relativo al proyecto (también lo de fuera, p. ej. ../marcas/…)
+        h.update(name.encode() + b"\0")
+        if f.name == "package.json" and f.parent == proj:
+            try:
+                pj = json.loads(f.read_text())
+            except ValueError:
+                h.update(f.read_bytes())
+                continue
+            deps = {**pj.get("devDependencies", {}), **pj.get("dependencies", {})}
+            h.update(json.dumps({k: v for k, v in sorted(deps.items()) if k == "remotion" or k.startswith("@remotion/")}).encode())
+        else:
+            h.update(f.read_bytes())
+    for pkg in ("remotion", "@remotion/cli", "@remotion/renderer", "@remotion/bundler"):   # versión instalada
+        v = proj / "node_modules" / pkg / "package.json"
+        if v.is_file():
+            try:
+                h.update(f"{pkg}@{json.loads(v.read_text()).get('version')}".encode())
+            except ValueError:
+                h.update(v.read_bytes())
     return h.hexdigest()[:20]
 
 
@@ -771,9 +878,11 @@ class Bundles:
 
 def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes: dict, bundles: Bundles) -> Path:
     proj = project_of(L["entry"])
-    roots = [proj] + [Path(c) for c in L.get("code", [])]   # `code`: otras carpetas que el entry importa
     code = []
-    for r in roots:
+    if (proj, L["entry"]) not in codes:
+        codes[(proj, L["entry"])] = project_hash(proj, L["entry"])
+    code.append(codes[(proj, L["entry"])])
+    for r in (Path(c) for c in L.get("code", [])):   # `code`: otras carpetas que el entry importa
         if r not in codes:
             codes[r] = code_hash(r)
         code.append(codes[r])
@@ -1124,11 +1233,24 @@ def default_cache(out: Path) -> Path:
 
 
 def clean_cache(cache: Path) -> tuple[int, int]:
-    """Borra de la caché lo que ninguna ronda enlaza (un solo vínculo). Una copia entre discos no cuenta como enlace."""
+    """Borra de la caché lo que ninguna ronda usa. Un archivo (inodo) se conserva si tiene más vínculos que los que
+    la propia caché le da (archivos de clave y del almacén por contenido); si no, se borran todos sus nombres. Una
+    copia entre discos no cuenta como enlace."""
+    entries = [p for p in cache.iterdir() if p.is_file()]
+    store = cache / STORE
+    if store.is_dir():
+        entries += [p for p in store.iterdir() if p.is_file()]
+    by_ino: dict[tuple[int, int], list[Path]] = {}
+    for p in entries:
+        st = p.stat()
+        by_ino.setdefault((st.st_dev, st.st_ino), []).append(p)
     n = b = 0
-    for p in cache.iterdir():
-        if p.is_file() and p.stat().st_nlink == 1:
-            b += p.stat().st_size
+    for names in by_ino.values():
+        st = names[0].stat()
+        if st.st_nlink > len(names):
+            continue                  # alguna ronda (u otro nombre fuera de la caché) lo usa
+        b += st.st_size
+        for p in names:
             p.unlink()
             n += 1
     return n, b
@@ -1200,7 +1322,7 @@ def mezclar(esc: dict, args) -> int:
         d.update(label=tr["label"], speed=tr["speed"], file=str(tr["path"]), **({"group": tr["group"]} if "group" in tr else {}))
     side.write_text(json.dumps({**decl, "final": bool(args.final), "duration": esc["duration"]}, ensure_ascii=False, indent=1))
     print(f"mezcla: {args.out} · {', '.join(t['id'] for t in tracks)} · {'final (-14 LUFS)' if args.final else 'sin loudnorm'} · "
-          f"{args.out.stat().st_size / 1048576:.0f} MiB · caché {cache.hits} reutilizados, {cache.made} nuevos · {time.time() - t:.1f} s")
+          f"{args.out.stat().st_size / 1048576:.0f} MiB · caché {cache.hits} reutilizados, {cache.made} nuevos{same_note(cache)} · {time.time() - t:.1f} s")
     return 0
 
 
@@ -1308,7 +1430,7 @@ def main() -> int:
                     volumes=parse_volumes(args.volumen, scene_tracks(esc)) if args.volumen else None)
         os.rename(work, args.out)
         print(f"ronda: {args.out / 'manifest.json'} · {len(man['layers'])} capas · {man['duration']} s · "
-              f"caché {cache.hits} reutilizados, {cache.made} nuevos · {time.time() - t:.1f} s")
+              f"caché {cache.hits} reutilizados, {cache.made} nuevos{same_note(cache)} · {time.time() - t:.1f} s")
         return 0
     except (EscenaError, KeyError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
