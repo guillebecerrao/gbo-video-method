@@ -38,6 +38,7 @@ import json
 import math
 import os
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -102,14 +103,69 @@ def file_key(p: Path) -> dict:
     return {"path": str(p.resolve()), "size": st.st_size, "mtime": int(st.st_mtime)}
 
 
+class Interrumpido(BaseException):
+    """Señal de terminación (SIGTERM/SIGHUP) convertida en excepción para que corra la limpieza normal."""
+
+    def __init__(self, signum: int = signal.SIGTERM):
+        super().__init__(signum)
+        self.signum = signum
+
+
+_VIVOS: set[int] = set()   # pgids de los hijos en curso (cada hijo lidera su grupo)
+
+
+def _matar_grupo(pgid: int, espera: float = 3.0) -> None:
+    """SIGTERM al grupo entero, espera breve, luego SIGKILL a lo que siga vivo."""
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        pass
+    fin = time.time() + espera
+    while time.time() < fin:
+        try:
+            os.killpg(pgid, 0)
+        except (ProcessLookupError, PermissionError):
+            return
+        time.sleep(0.05)
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def matar_hijos() -> None:
+    for pgid in list(_VIVOS):
+        _matar_grupo(pgid)
+        _VIVOS.discard(pgid)
+
+
+def run_group(cmd, input=None, capture_output=False, text=False, **kw):
+    """subprocess.run, pero el hijo lidera su propio grupo de procesos: ante cualquier excepción (Ctrl-C, SIGTERM, SIGHUP)
+    se mata el grupo entero (hijo y nietos, p. ej. npx → node → chrome/ffmpeg) y se vuelve a levantar."""
+    if capture_output:
+        kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    p = subprocess.Popen(cmd, text=text, stdin=subprocess.PIPE if input is not None else kw.pop("stdin", None),
+                         start_new_session=True, **kw)
+    _VIVOS.add(p.pid)
+    try:
+        out, err = p.communicate(input)
+    except BaseException:
+        _matar_grupo(p.pid)
+        p.wait()
+        raise
+    finally:
+        _VIVOS.discard(p.pid)
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def run(cmd: list[str], cwd: Path | None = None) -> None:
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    r = run_group(cmd, cwd=cwd, capture_output=True, text=True)
     if r.returncode:
         raise EscenaError(f"falló {Path(cmd[0]).name}: {(r.stderr or r.stdout).strip()[-800:]}")
 
 
 def probe_wh(p: Path) -> tuple[int, int]:
-    r = subprocess.run([FP, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+    r = run_group([FP, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                         "-of", "csv=p=0:s=x", str(p)], capture_output=True, text=True)
     try:
         w, h = r.stdout.strip().split("x")[:2]
@@ -617,7 +673,7 @@ def gain_expr(keys: list[list[float]]) -> str | None:
 
 
 def probe_channels(p: Path) -> int:
-    r = subprocess.run([FP, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0",
+    r = run_group([FP, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0",
                         str(p)], capture_output=True, text=True)
     try:
         return int(r.stdout.strip().split(",")[0])
@@ -692,7 +748,7 @@ LOUDNORM = "I=-14:TP=-1:LRA=11"
 
 def loudnorm_two_pass(src: Path, dst: Path) -> None:
     """-14 LUFS integrados, true peak -1 dBTP: medir y aplicar (lineal si cabe). loudnorm sube a 192 kHz: se vuelve a 48."""
-    r = subprocess.run([FF, "-nostdin", "-hide_banner", "-i", str(src), "-af", f"loudnorm={LOUDNORM}:print_format=json",
+    r = run_group([FF, "-nostdin", "-hide_banner", "-i", str(src), "-af", f"loudnorm={LOUDNORM}:print_format=json",
                         "-f", "null", "-"], capture_output=True, text=True)
     m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", r.stderr, re.S)
     if r.returncode or not m:
@@ -801,7 +857,7 @@ def entry_files(proj: Path, entry: Path) -> list[Path] | None:
         cmd = [str(esbuild), str(Path(entry).resolve()), "--bundle", "--platform=browser", "--format=esm", "--jsx=automatic",
                "--log-level=error", "--packages=external", f"--metafile={meta}", f"--outfile={Path(td) / 'out.js'}",
                *(f"--loader:{x}=file" for x in CODE_ASSET_EXT)]
-        r = subprocess.run(cmd, cwd=proj, capture_output=True, text=True)
+        r = run_group(cmd, cwd=proj, capture_output=True, text=True)
         if r.returncode or not meta.exists():
             return None
         try:
@@ -1122,7 +1178,7 @@ def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ron
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_name(out.name + ".tmp")
         env = {**os.environ, "RONDA_PROYECTO": str(proj), "RONDA_TRADUCTOR": str(module.resolve())}
-        r = subprocess.run([node, str(runner), bundle.as_uri(), str(props.resolve()), json.dumps(opts), str(tmp), name],
+        r = run_group([node, str(runner), bundle.as_uri(), str(props.resolve()), json.dumps(opts), str(tmp), name],
                            capture_output=True, text=True, env=env)
         if r.returncode:
             raise EscenaError(f"falló el traductor: {(r.stderr or r.stdout).strip()[-800:]}")
@@ -1131,7 +1187,7 @@ def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ron
 
 
 def media_seconds(p: Path) -> float:
-    r = subprocess.run([FP, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)],
+    r = run_group([FP, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)],
                        capture_output=True, text=True)
     try:
         return float(r.stdout.strip())
@@ -1314,7 +1370,7 @@ def mezclar(esc: dict, args) -> int:
     cache = Cache(args.cache or args.escena.resolve().parent / "rondas")
     wav = mix_tracks(cache, audio, esc["duration"], args.final)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    if subprocess.run(["cp", "-c", str(wav), str(args.out)], capture_output=True).returncode:   # clon APFS; si no, copia
+    if run_group(["cp", "-c", str(wav), str(args.out)], capture_output=True).returncode:   # clon APFS; si no, copia
         shutil.copyfile(wav, args.out)
     side = args.out.with_suffix(".pistas.json")
     decl = tracks_decl(tracks, esc["master"])
@@ -1327,6 +1383,21 @@ def mezclar(esc: dict, args) -> int:
 
 
 def main() -> int:
+    def _senal(signum, _frame):
+        raise Interrumpido(signum)
+    signal.signal(signal.SIGTERM, _senal)
+    signal.signal(signal.SIGHUP, _senal)
+    try:
+        return _main()
+    except (KeyboardInterrupt, Interrumpido) as e:
+        matar_hijos()
+        print("interrumpido: procesos hijos detenidos", file=sys.stderr)
+        return 130 if isinstance(e, KeyboardInterrupt) else 128 + e.signum
+    finally:
+        matar_hijos()
+
+
+def _main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sp = ap.add_subparsers(dest="cmd", required=True)
     a = sp.add_parser("armar", help="arma la carpeta de la ronda")

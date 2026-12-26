@@ -1,6 +1,14 @@
 # Changelog
 
 ## 0.20.0 — 2026-12-25
+- **Requisito de Frameback:** la versión en vivo, las casillas, las pistas de audio y el volumen por pista necesitan un
+  Frameback 0.3.0 o posterior, con el servidor arrancado con `--live-trial` (declara `live`, `live.options`,
+  `live.audio-tracks`, `live.track-volume`). Con la 0.2.0 todo lo demás funciona y la ronda se revisa sobre el MP4 en
+  baja, como antes.
+- `ronda.py`: al interrumpir `armar` (Ctrl-C, SIGTERM, SIGHUP) se detienen sus procesos hijos y nietos (ffmpeg,
+  `npx remotion`): cada uno corre en su propio grupo y se mata el grupo entero; sale con 130/143/129.
+- Docs: regla de tiempos en cuadros exactos para los traductores (`references/ronda.md` § El traductor) y regla de fuente
+  mono (a los dos canales con ganancia 1, PROTOCOL §9.14.5; `mezclar` ya lo hacía).
 - Ronda: caché por contenido (BL-037). Todo archivo nuevo de la caché se guarda también en `contenido/<sha256>`; si otra
   clave ya produjo los mismos bytes, comparten archivo (hardlink) y el nuevo se descarta. `armar` y `mezclar` informan
   « · N iguales a otro ya guardado». `limpiar` entiende el almacén: borra un archivo solo si ninguna ronda lo enlaza.
