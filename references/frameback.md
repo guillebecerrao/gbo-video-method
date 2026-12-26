@@ -16,7 +16,7 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   servidor arrancado con `--live-trial`** (`frameback serve --live-trial`); sin esa opción el servidor no declara
   `live`, `live.options`, `live.audio-tracks` ni `live.track-volume`. La skill pregunta cada capacidad antes de usarla
   (`ronda.py soporta <capacidad>`): con la 0.2.0, o sin `--live-trial`, no hay versión en vivo y la ronda se revisa
-  como siempre, sobre el MP4 en baja.
+  como siempre, sobre el MP4 en baja. Para la versión en vivo, Frameback recomienda ffmpeg 6.1 o posterior.
 - **Una ronda abierta no se reescribe.** Si un archivo de la versión en vivo se reemplaza después de abrirla, esa parte
   falla y hay que volver a abrirla; y si el manifiesto, una casilla o un volumen cambia después de que el creador miró,
   aprobar responde `file_changed`. Todo cambio va en una versión nueva con archivos nuevos (`armar` ya se niega a
