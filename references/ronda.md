@@ -53,6 +53,17 @@ Lo que cambia poco va como still (`"still": true`) y lo que se anima como clip, 
 visible. Conviene que las props de cada capa `remotion` lleven solo lo que se ve en su ventana: la clave de caché son
 esas props, así que mover un rótulo rehace solo el clip donde está.
 
+**Tiempos en cuadros exactos.** Todo tiempo editorial que llega a las props (cortes y duración de cada tramo, planos,
+rótulos, tarjetas, capítulos, piezas) debe caer en un cuadro exacto de la composición: se calcula como `k / fps` y no
+con `round(x, 2)` ni en una grilla de 10 ms. Si un corte mueve lo que sigue una fracción de cuadro, cambia la fase de
+cada animación posterior y la clave de caché de su clip: hay que rehacerlo todo aunque nada se vea distinto. Con los
+cortes en cuadros enteros (moverlos ≤ medio cuadro no se oye), una versión siguiente reutiliza todos los clips cuyo
+contenido no cambió, idénticos al render final (en un episodio real, 20 de 20 en vez de 6 de 20). Los tiempos de la
+fuente (`srcFrom`) no se cuantizan: siguen al borde de pieza ya cuantizado.
+El `fps` de esa grilla es el de la composición, y conviene que sea **el de las cámaras**: con fuentes a 25 fps y velocidad
+1,2 la salida da 30 exactos; con 24 × 1,2 = 28,8 se pierden y repiten cuadros. Compruébalo antes de armar: fps × velocidad
+debe ser un número entero de cuadros de salida.
+
 **Fidelidad de tiempo.** Una composición que trabaja en cuadros enteros (`Sequence from`, `startFrom` de un video) coloca cada
 pieza y su fuente en cuadros redondeados, y la fuente se ve en `off + t` con `off = (round(srcFrom·fps) − round(from·fps)) / fps`,
 que se aparta de `srcFrom − from` hasta un cuadro. El traductor debe usar ese mismo `off` y esos mismos bordes de pieza al
@@ -159,6 +170,9 @@ separado en la versión en vivo. Pide la capacidad `live.audio-tracks` (un Frame
 
 **Regla de ganancia** (la misma en vivo y en el render): lineal en dB entre claves; antes de la primera y después de la
 última se mantiene su valor; todo valor <= -60 dB es silencio (ganancia 0).
+
+**Fuente mono** (PROTOCOL §9.14.5): un archivo de un solo canal va a los dos canales con ganancia 1 (sin bajarlo 3 dB),
+en vivo y en el render final. `mezclar` lo hace así.
 
 **Topes de Frameback (PROTOCOL §9.14.5):** 8 pistas, 500 clips y 5000 claves en total, y 8 clips sonando a la vez entre
 todas las pistas. Además, **como mucho 32 entradas de audio de ffmpeg en un mismo segundo** de la versión: los clips

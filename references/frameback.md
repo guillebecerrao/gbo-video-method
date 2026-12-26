@@ -12,6 +12,15 @@ requisito:** si no está disponible, los checkpoints ⏸ funcionan exactamente i
   (`reply --attach`, `--general`, `--ask`; §3.2), pedidos `generate`/`redo`/`cover` en `watch --json` y `list --json`
   (§10–11), la pestaña Requests y el estado del pedido donde se pidió. Con una 0.1.x lo básico funciona, pero no se ven
   los comentarios generales ni llegan los pedidos, y `reply` solo lleva texto: decir las rutas en el mensaje y por chat.
+- **Versión en vivo, casillas, pistas de audio y volumen por pista requieren Frameback 0.3.0 o posterior, con el
+  servidor arrancado con `--live-trial`** (`frameback serve --live-trial`); sin esa opción el servidor no declara
+  `live`, `live.options`, `live.audio-tracks` ni `live.track-volume`. La skill pregunta cada capacidad antes de usarla
+  (`ronda.py soporta <capacidad>`): con la 0.2.0, o sin `--live-trial`, no hay versión en vivo y la ronda se revisa
+  como siempre, sobre el MP4 en baja.
+- **Una ronda abierta no se reescribe.** Si un archivo de la versión en vivo se reemplaza después de abrirla, esa parte
+  falla y hay que volver a abrirla; y si el manifiesto, una casilla o un volumen cambia después de que el creador miró,
+  aprobar responde `file_changed`. Todo cambio va en una versión nueva con archivos nuevos (`armar` ya se niega a
+  reescribir una carpeta `.round`).
   Con un clon de `main` el número puede quedar atrás: detectar por comando (`frameback help | grep -q check-name`,
   `frameback help reply | grep -q -- --attach`).
 - **Cuándo:** al entregar un preview (⏸ fase 6) o un final (⏸ fase 8), si el creador pide revisar con Frameback o ya lo
