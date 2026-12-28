@@ -47,7 +47,29 @@ import time
 import urllib.request
 from pathlib import Path
 
-from procesos import Interrumpido, ejecutar_main, matar_hijos, run_group  # noqa: F401  (hijos en su grupo; se detienen al interrumpir)
+# procesos.py va junto a este script; una copia suelta (p. ej. en edit/ sin procesos.py) lo busca en la skill instalada
+# y, si tampoco está, usa una alternativa mínima que se comporta como antes (sin detener nietos al interrumpir).
+try:
+    from procesos import Interrumpido, ejecutar_main, matar_hijos, run_group  # noqa: E402
+except ImportError:
+    sys.path.insert(0, str(Path.home() / ".claude/skills/gbo-video/scripts"))
+    try:
+        from procesos import Interrumpido, ejecutar_main, matar_hijos, run_group  # noqa: E402
+    except ImportError:
+        run_group = subprocess.run
+
+        def ejecutar_main(fn) -> int:
+            try:
+                return fn() or 0
+            except KeyboardInterrupt:
+                print("interrumpido", file=sys.stderr)
+                return 130
+
+        class Interrumpido(BaseException):
+            signum = 15
+
+        def matar_hijos() -> None:
+            pass
 
 # Topes del contrato de Frameback (BL-169, «Contrato del manifiesto»)
 MAX_LAYERS = 5000         # por ronda

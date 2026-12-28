@@ -28,7 +28,23 @@ if Path(_ff).is_dir():
 # video-use checkout (its helpers/render.py is reused): VIDEO_USE_DIR, default ~/Developer/video-use.
 sys.path.insert(0, str(Path(os.environ.get("VIDEO_USE_DIR", Path.home() / "Developer/video-use")) / "helpers"))
 import render  # noqa: E402
-from procesos import run_group, ejecutar_main  # noqa: E402
+# procesos.py va junto a este script; una copia suelta (p. ej. en edit/ sin procesos.py) lo busca en la skill instalada
+# y, si tampoco está, usa una alternativa mínima que se comporta como antes (sin detener nietos al interrumpir).
+try:
+    from procesos import run_group, ejecutar_main  # noqa: E402
+except ImportError:
+    sys.path.insert(0, str(Path.home() / ".claude/skills/gbo-video/scripts"))
+    try:
+        from procesos import run_group, ejecutar_main  # noqa: E402
+    except ImportError:
+        run_group = subprocess.run
+
+        def ejecutar_main(fn) -> int:
+            try:
+                return fn() or 0
+            except KeyboardInterrupt:
+                print("interrumpido", file=sys.stderr)
+                return 130
 
 HERE = Path(__file__).resolve().parent
 

@@ -92,7 +92,23 @@ if Path(_ff).is_dir():
     os.environ["PATH"] = _ff + os.pathsep + os.environ["PATH"]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from procesos import run_group, ejecutar_main  # noqa: E402
+# procesos.py va junto a este script; una copia suelta (p. ej. en edit/ sin procesos.py) lo busca en la skill instalada
+# y, si tampoco está, usa una alternativa mínima que se comporta como antes (sin detener nietos al interrumpir).
+try:
+    from procesos import run_group, ejecutar_main  # noqa: E402
+except ImportError:
+    sys.path.insert(0, str(Path.home() / ".claude/skills/gbo-video/scripts"))
+    try:
+        from procesos import run_group, ejecutar_main  # noqa: E402
+    except ImportError:
+        run_group = subprocess.run
+
+        def ejecutar_main(fn) -> int:
+            try:
+                return fn() or 0
+            except KeyboardInterrupt:
+                print("interrumpido", file=sys.stderr)
+                return 130
 from gbo_render import (chunk, norm, ass_time, add_cover_args, add_quality_args, check_quality_args, apply_quality, cover_settings, cover_input, cover_filter,  # noqa: E402
                         cover_delay_samples, cover_art_args, shift_timeline, piece_folder)
 from gbo_render import cover_artifact_for_size  # noqa: E402
