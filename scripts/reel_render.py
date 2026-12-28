@@ -92,6 +92,7 @@ if Path(_ff).is_dir():
     os.environ["PATH"] = _ff + os.pathsep + os.environ["PATH"]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from procesos import run_group, ejecutar_main  # noqa: E402
 from gbo_render import (chunk, norm, ass_time, add_cover_args, add_quality_args, check_quality_args, apply_quality, cover_settings, cover_input, cover_filter,  # noqa: E402
                         cover_delay_samples, cover_art_args, shift_timeline, piece_folder)
 from gbo_render import cover_artifact_for_size  # noqa: E402
@@ -104,7 +105,7 @@ DEFAULT_VOICE_CHAIN = ("highpass=f=110,afftdn=nr=16:nf=-38:tn=1,"
 
 
 def run(cmd):
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    r = run_group(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if r.returncode != 0:
         sys.exit(f"falló:\n{' '.join(map(str, cmd))}\n{r.stderr.decode()[-2500:]}")
     return r
@@ -372,7 +373,7 @@ def main():
     mix = voice * db(0) + amb + music + sfx
     mix = mix[:int(total * SR)]
     raw = work / "mix_raw.wav"
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
+    run_group(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
                     str(raw)], input=mix.astype(np.float32).tobytes(), check=True)
     # loudnorm dos pasadas (-14 LUFS / -1.5 dBTP)
     r = run(["ffmpeg", "-hide_banner", "-i", str(raw), "-af",
@@ -545,7 +546,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         cmd = ["npx", "remotion", "render", comp, str(rout), f"--props={props_path}",
                f"--public-dir={work}", "--log=error"]
         cmd += ["--scale=0.5", "--crf=26"] if a.preview else ["--crf=18"]
-        r = subprocess.run(cmd, cwd=rdir, capture_output=True, text=True)
+        r = run_group(cmd, cwd=rdir, capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit(f"remotion falló (en {rdir}):\n" + r.stderr[-3000:] + r.stdout[-2000:])
         if cover_n:   # a composition without withCover ignores the cover: the sidecars would be off by n frames
@@ -618,4 +619,4 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(ejecutar_main(main))

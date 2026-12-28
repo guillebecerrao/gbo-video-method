@@ -60,6 +60,7 @@ if Path(_ff).is_dir():
 # video-use checkout (its helpers/render.py is reused): VIDEO_USE_DIR, default ~/Developer/video-use.
 sys.path.insert(0, str(Path(os.environ.get("VIDEO_USE_DIR", Path.home() / "Developer/video-use")) / "helpers"))
 import render  # noqa: E402
+from procesos import run_group, ejecutar_main  # noqa: E402
 # deliver.py (stdlib, next to this script in scripts/ or in the project's edit/): names and aspect ratios (BL-011)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -101,7 +102,7 @@ DANGLING = {"un", "una", "el", "la", "los", "las", "de", "del", "a", "al", "en",
 # ---------------------------------------------------------------- video ----
 
 def run(cmd: list[str]) -> None:
-    r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    r = run_group(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if r.returncode != 0:
         sys.exit(f"ffmpeg failed:\n{' '.join(cmd)}\n{r.stderr[-2000:]}")
 
@@ -145,7 +146,7 @@ def extract_broll(src: Path, start: float, dur: float, W: int, H: int, out: Path
 
 
 def probe_duration(p: Path) -> float:
-    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+    return float(run_group(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                                  "-of", "csv=p=0", str(p)], capture_output=True, text=True).stdout)
 
 
@@ -209,7 +210,7 @@ def resolve_cover(spec: str | None, piece_dir: Path, W: int, H: int, allow_path:
     if art is not None and art != want:
         sys.exit(f"cover {p.name}: un video de {W}×{H} lleva un `{want}`, no `{art}`")
     if art is None:   # explicit path without a canonical name: its aspect ratio has to match the video's
-        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+        r = run_group(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                             "-of", "csv=p=0", str(p)], capture_output=True, text=True)
         try:
             iw, ih = (int(x) for x in r.stdout.strip().split(",")[:2])
@@ -739,4 +740,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(ejecutar_main(main))

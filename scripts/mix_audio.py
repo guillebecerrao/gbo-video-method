@@ -28,6 +28,7 @@ if Path(_ff).is_dir():
 # video-use checkout (its helpers/render.py is reused): VIDEO_USE_DIR, default ~/Developer/video-use.
 sys.path.insert(0, str(Path(os.environ.get("VIDEO_USE_DIR", Path.home() / "Developer/video-use")) / "helpers"))
 import render  # noqa: E402
+from procesos import run_group, ejecutar_main  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
@@ -46,7 +47,7 @@ def main() -> None:
                     help="folder with music_ambient.wav and sfx_track.wav (one per piece: edit/<pieza>/audio)")
     a = ap.parse_args()
 
-    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+    dur = float(run_group(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                 str(a.video_in)], capture_output=True, text=True).stdout)
     music = a.music or a.audio_dir / "music_ambient.wav"
     sfx = a.audio_dir / "sfx_track.wav"
@@ -67,7 +68,7 @@ def main() -> None:
            *(["-i", str(sfx)] if use_sfx else []),
            "-filter_complex", fc, "-map", "0:v", "-map", "[mix]",
            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(tmp)]
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = run_group(cmd, capture_output=True, text=True)
     if r.returncode:
         sys.exit(r.stderr[-1500:])
     render.apply_loudnorm_two_pass(tmp, a.video_out.resolve(), preview=False)
@@ -76,4 +77,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(ejecutar_main(main))
