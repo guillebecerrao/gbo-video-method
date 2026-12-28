@@ -1,5 +1,9 @@
 # Changelog
 
+## Sin publicar
+- `reel_render.py`, `gbo_render.py` y `mix_audio.py` ahora detienen sus procesos hijos al interrumpirse (Ctrl-C, SIGTERM,
+  SIGHUP; salen con 130/143/129), como `ronda.py`; los ayudantes pasan a `scripts/procesos.py`.
+
 ## 0.20.0 — 2026-12-25
 - **Requisito de Frameback:** la versión en vivo, las casillas, las pistas de audio y el volumen por pista necesitan un
   Frameback 0.3.0 o posterior, con el servidor arrancado con `--live-trial` (declara `live`, `live.options`,
