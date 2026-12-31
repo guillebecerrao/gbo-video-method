@@ -18,14 +18,15 @@ La skill no sabe de composiciones: el traductor de cada composición convierte s
         código que calcula sus cajas) y escribe la escena; esbuild y node del proyecto de Remotion, nada más
 
         --extras <graficos.json>: suma gráficos hechos aparte, que no están en las props
-    python3 scripts/ronda.py soporta live.options [--port 4747]
-        pregunta al Frameback de ese puerto (127.0.0.1) si soporta esa capacidad antes de pedir `casillas`; sale 0 o 1
+    python3 scripts/ronda.py soporta live.options [--port N]
+        pregunta al Frameback de ese puerto (127.0.0.1; sin --port, busca de 4747 a 4756) si soporta esa capacidad antes
+        de pedir `casillas`; sale 0 o 1
     python3 scripts/ronda.py mezclar <escena.json> -o <mezcla.wav> [--final] [--aplicado opcion=true|false …]
         mezcla las pistas de audio de la escena (`audio` como lista) en un WAV de 48 kHz estéreo; con --final, además
         loudnorm de dos pasadas (-14 LUFS, -1 dBTP): es la mezcla del render en alta. `--aplicado` deja fuera las pistas
         cuyo grupo quedó apagado. Escribe `<mezcla>.pistas.json` con lo sumado, que `borrador.py sellar --mezcla` compara
         con la versión en vivo
-    (armar ... --pistas auto|si|no [--port 4747]: pistas separadas en el manifiesto si Frameback declara
+    (armar ... --pistas auto|si|no [--port N]: pistas separadas en el manifiesto si Frameback declara
         `live.audio-tracks`; si no, las mezcla en un solo audio)
 
 Requiere ffmpeg/ffprobe; Pillow para subtítulos; npx remotion para capas `remotion`.
@@ -44,7 +45,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path, PurePosixPath
 
 # procesos.py va junto a este script; una copia suelta (p. ej. en edit/ sin procesos.py) lo busca en la skill instalada
@@ -70,6 +70,27 @@ except ImportError:
 
         def matar_hijos() -> None:
             pass
+
+# modo_revision.py (junto a este script o en la skill instalada) pregunta a Frameback qué soporta (BL-041)
+try:
+    from modo_revision import PUERTOS, donde, encontrar, supports  # noqa: E402
+except ImportError:
+    sys.path.append(str(Path.home() / ".claude/skills/gbo-video/scripts"))
+    try:
+        from modo_revision import PUERTOS, donde, encontrar, supports  # noqa: E402
+    except ImportError:
+        PUERTOS = range(4747, 4757)
+
+        def supports(feature: str, port: int, timeout: float = 2.0) -> tuple[bool, str]:
+            return False, "no encuentro modo_revision.py: cópialo junto a este script"
+
+        def encontrar(feature: str, port: int | None = None) -> int | None:
+            print("aviso: no encuentro modo_revision.py: no pregunto a Frameback (cópialo junto a ronda.py)",
+                  file=sys.stderr)
+            return None
+
+        def donde(port: int | None) -> str:
+            return f"el puerto {port}" if port else "los puertos locales"
 
 # Topes del contrato de Frameback (BL-169, «Contrato del manifiesto»)
 MAX_LAYERS = 5000         # por ronda
@@ -757,7 +778,7 @@ def mix_aac(cache: Cache, audio: dict, duration: float) -> Path:
                                                    "-b:a", "192k", str(tmp)]))
 
 
-def use_native_tracks(mode: str, port: int, tracks: list[dict] = (), log=print) -> bool:
+def use_native_tracks(mode: str, port: int | None, tracks: list[dict] = (), log=print) -> bool:
     slow = any(abs(t["speed"] - 1) > 1e-9 for t in tracks)
     if mode == "si":
         if slow:
@@ -769,7 +790,11 @@ def use_native_tracks(mode: str, port: int, tracks: list[dict] = (), log=print) 
     if mode == "no":
         log("  audio mezclado en uno (--pistas no)")
         return False
-    ok, why = supports("live.audio-tracks", port)
+    if port:
+        ok, why = supports("live.audio-tracks", port)
+    else:
+        ok = encontrar("live.audio-tracks") is not None
+        why = f"ninguno en {donde(None)} la declara"
     if not ok:
         log(f"  aviso: Frameback sin live.audio-tracks: audio mezclado en uno ({why})")
     return ok
@@ -1342,32 +1367,6 @@ def clean_cache(cache: Path) -> tuple[int, int]:
     return n, b
 
 
-def supports(feature: str, port: int, timeout: float = 2.0) -> tuple[bool, str]:
-    """¿El Frameback que escucha en ese puerto declara `feature` en `supports` de /api/health? (sí/no, motivo). Solo
-    127.0.0.1, sin proxy y sin seguir redirecciones; no decide por número de versión."""
-    url = f"http://127.0.0.1:{port}/api/health"
-
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args):
-            return None
-
-    try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
-        with opener.open(url, timeout=timeout) as r:
-            data = json.loads(r.read(1 << 20))
-    except Exception as e:   # sin servidor, sin respuesta a tiempo, error HTTP, JSON roto…: siempre «no», sin traceback
-        why = " ".join(str(getattr(e, "reason", e)).split())[:200]
-        return False, f"sin respuesta válida de {url} ({why or type(e).__name__})"
-    if not isinstance(data, dict) or data.get("app") != "frameback":
-        return False, f"lo que responde en el puerto {port} no es Frameback"
-    have = data.get("supports")
-    if not isinstance(have, list):
-        return False, "ese Frameback no declara `supports` (anterior a las capacidades)"
-    if feature not in have:
-        return False, f"ese Frameback no declara {feature}"
-    return True, f"el Frameback del puerto {port} declara {feature}"
-
-
 def parse_port(s: str) -> int:
     port = int(s)
     if not 1 <= port <= 65535:
@@ -1428,7 +1427,7 @@ def _main() -> int:
     a.add_argument("--cache", type=Path, help="def. <proyecto>/edit/rondas/ (el taller)")
     a.add_argument("--pistas", choices=("auto", "si", "no"), default="auto",
                    help="audio como lista de pistas: auto pregunta a Frameback (live.audio-tracks); no las mezcla en uno")
-    a.add_argument("--port", type=parse_port, default=4747, help="puerto de Frameback para --pistas auto (def. 4747)")
+    a.add_argument("--port", type=parse_port, help="puerto de Frameback para --pistas auto (def. busca de 4747 a 4756)")
     a.add_argument("--volumen", nargs="+", action="extend", metavar="ID=dB",
                    help="volumen por pista (entero, -24 a +12) que el creador fijó en la página; solo lo aplica la caída "
                         "a audio único (con pistas en vivo lo aplica Frameback)")
@@ -1455,12 +1454,17 @@ def _main() -> int:
     t.add_argument("--extras-lienzo", type=parse_size, help="WxH en que están medidas sus cajas (def. design)")
     s = sp.add_parser("soporta", help="¿el Frameback de ese puerto soporta esa capacidad? (sí: sale 0; no: sale 1)")
     s.add_argument("capacidad", help="p. ej. live, live.approve, live.options")
-    s.add_argument("--port", type=parse_port, default=4747, help="puerto en 127.0.0.1 (def. 4747)")
+    s.add_argument("--port", type=parse_port, help="puerto en 127.0.0.1 (def. busca de 4747 a 4756)")
     c = sp.add_parser("limpiar", help="borra de la caché lo que ya no usa ninguna ronda")
     c.add_argument("cache", type=Path)
     args = ap.parse_args()
     if args.cmd == "soporta":
-        ok, why = supports(args.capacidad, args.port)
+        if args.port:
+            ok, why = supports(args.capacidad, args.port)
+        else:
+            port = encontrar(args.capacidad)
+            ok = port is not None
+            why = supports(args.capacidad, port)[1] if ok else f"ningún Frameback en {donde(None)} declara {args.capacidad}"
         print(f"{'sí' if ok else 'no'}: {why}")
         return 0 if ok else 1
     if args.cmd == "limpiar":

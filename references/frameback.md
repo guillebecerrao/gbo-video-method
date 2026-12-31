@@ -157,14 +157,33 @@ Una versión puede entregarse como **ronda**: una carpeta `<stem>.round/manifest
 sin render. Usa el mismo contador, el mismo `frameback open` y el mismo archivado que un MP4. Cómo se arma, la escena y
 los topes están en `references/ronda.md`.
 
+**Es el modo por defecto para revisar** (BL-041): si la composición de la pieza tiene traductor y hay un servidor local
+que declara `live`, la ronda va en vivo; si no, en baja; el alta, solo al aprobar. Lo dice
+`python3 scripts/modo_revision.py entregas/<pieza> --composicion GboLongform|GboReel|GboVertical|GboMontage|ninguna`
+(o `--traductor RUTA` si es una composición propia). La composición queda en `edit/<pieza>/revision.json` y después
+basta `modo_revision.py entregas/<pieza>`; el puerto se busca cada vez entre 4747 y 4756 (`--port` para otro).
+
+Desde la segunda versión de una pieza que ya tiene revisión de Frameback, y con un servidor `live` encendido:
+
+- `deliver.py --next` propone el nombre `.round`; si no hay modo decidido, pide decidirlo. `--ext mp4` exige `--mp4`.
+- `deliver.py <video.mp4>` se niega, salvo que su sidecar ya diga `renderOf` (render sellado).
+- `reel_render.py` y `gbo_render.py` se niegan antes de renderizar en `entregas/` (`gbo_render.py`, que no sabe de
+  composiciones, solo si `revision.json` dice que toca en vivo). `--render-of` pasa siempre.
+- Si a tu plantilla de Remotion le falta el traductor, `ronda-comun.ts` o la prop `ronda`, el modo es `plantilla`: dice
+  qué portar, y también bloquea.
+
+El escape es `--mp4 "motivo"` (en `deliver.py` y en los dos renders), con un motivo real, p. ej. el render en alta de
+una versión en vivo aprobada. La primera versión, los covers, thumbnails y post, y todo lo que no tenga Frameback
+`live` siguen como siempre. `npx remotion render` no se puede interceptar: el control está en el nombre y en la entrega.
+
 ## Revisar en baja y aprobar en alta (`quality: "draft"`)
 
 Contrato de Frameback BL-164 (PROTOCOL §9.9.2). Las rondas se revisan en baja, que renderiza mucho más rápido, y la
 pieza se renderiza en alta **una sola vez**, cuando el creador aprueba. Opcional: sin borrador todo sigue igual que
 siempre (se entrega en alta y «Approve as final» copia ese archivo).
 
-- **Cuándo:** rondas de ajustes del largo o de piezas pesadas, si el creador lo pide o ya lo usa en el proyecto. Una
-  pieza corta que renderiza rápido puede seguir entregándose en alta.
+- **Cuándo:** rondas de ajustes en que no se puede revisar en vivo (§ Ronda en vivo): sin traductor o sin servidor con
+  `live`. El alta, solo al aprobar. La primera versión de una pieza puede entregarse como siempre.
 - **Entregar un borrador:** `gbo_render.py … --borrador` o `reel_render.py … --borrador` (como `--preview`, 540×960, y
   el sidecar dice `"quality": "draft"`). Un render que no sale de estos scripts (p. ej. el largo en Remotion) se marca
   después: `python3 scripts/borrador.py marcar <video>`. El resto de la ronda no cambia: `frameback open`, `watch`,
@@ -173,7 +192,8 @@ siempre (se entrega en alta y «Approve as final» copia ese archivo).
 - **Cuando el creador aprueba un borrador** no se copia nada a final: llega `review.final_requested` `{file, montage,
   at}` en `watch --json`, export y MCP (`borrador.py pedidos <proyecto>` lista los abiertos). Entonces:
   1. Renderizar en alta **con el EDL que se aprobó** (`edl.json`; nada de `edl.next.json` ni cambios nuevos: el montaje
-     tiene que ser el mismo) una versión nueva de la pieza: `-o` con el nombre que da `deliver.py --next`, y
+     tiene que ser el mismo) una versión nueva de la pieza: `-o` con el nombre que da `deliver.py --next` (con
+     `--mp4 "render en alta aprobado"` si la pieza está en modo en vivo), y
      `--render-of entregas/<pieza>/<borrador>.mp4`. El script deja el sidecar sin `quality`, con `"renderOf"` y el
      montaje exacto del borrador, y comprueba lo que Frameback va a comprobar (versión mayor, lo cortado de las
      fuentes, portada, duración ±0,1 s, más píxeles); si algo falla, sale con error y no se entrega. Para un render
@@ -195,7 +215,9 @@ siempre (se entrega en alta y «Approve as final» copia ese archivo).
      casillas, lo aprobado (p. ej. `chapter-pill=sí, subtitles=no`).
   3. Renderizar en alta **desde las mismas props** que dieron la escena, con las opciones aprobadas: `chapter-pill` es la
      prop `pildora` (`false` si se apagó) y `subtitles` apagado es `captions: []`. Los gráficos sumados con `--extras` se
-     pegan en la misma caja y ventana. El nombre lo da `deliver.py --next`, y `--render-of` no se usa.
+     pegan en la misma caja y ventana. El nombre lo da `deliver.py --next --mp4 "render en alta aprobado"` (el mismo
+     `--mp4` va en `gbo_render.py` o `reel_render.py`), y `--render-of` no se usa. Ya sellado, `deliver.py` lo archiva
+     sin `--mp4`.
   4. `python3 scripts/borrador.py sellar entregas/<pieza>/<render>.mp4 --de entregas/<pieza>/<…>_vNN.round --aplicado
      chapter-pill=true subtitles=false`. `--aplicado` es obligatorio si la versión tiene casillas, nombra todas y dice lo
      que **de verdad** aplicaste (no se copia del pedido; sin casillas, no va). El script comprueba nombre y versión,

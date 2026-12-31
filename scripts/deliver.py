@@ -68,6 +68,16 @@ import re
 import sys
 from pathlib import Path
 
+# modo_revision.py (BL-041) va junto a este script; una copia suelta en edit/ lo busca en la skill instalada.
+try:
+    import modo_revision
+except ImportError:
+    sys.path.append(str(Path.home() / ".claude/skills/gbo-video/scripts"))
+    try:
+        import modo_revision
+    except ImportError:
+        modo_revision = None
+
 PART = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 PIECE = rf"(?:reel|yt|feed)(?:-[1-9][0-9]*-{PART})?"
 PIECE_RE = re.compile(rf"^{PIECE}$")
@@ -444,6 +454,22 @@ def fail(msg: str) -> None:
     sys.exit(2)
 
 
+def live_block(video: Path, **kw) -> dict | None:
+    """Why this MP4 version must not be made (BL-041: it was time for a live round), or None."""
+    if modo_revision is None:
+        warn("no encuentro modo_revision.py: no compruebo si tocaba la versión en vivo (cópialo junto a deliver.py)")
+        return None
+    return modo_revision.exigir(video, **kw)
+
+
+def is_sealed(video: Path) -> bool:
+    """The full-quality render of an approved version: its sidecar already says `renderOf`."""
+    try:
+        return bool(json.loads(video.with_suffix(".timeline.json").read_text())["renderOf"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("new", type=Path, nargs="?",
@@ -460,8 +486,16 @@ def main() -> None:
     ap.add_argument("--variants", type=int, metavar="N",
                     help="with --next: N lettered variants (a, b, …) sharing the new number; default one file "
                          "without a letter")
-    ap.add_argument("--ext", help="with --next: extension (default mp4 video, jpg cover, png thumb, md post)")
+    ap.add_argument("--ext", help="with --next: extension (default mp4 video, jpg cover, png thumb, md post); "
+                                  ".round when it is time for a live round")
+    ap.add_argument("--mp4", metavar="MOTIVO",
+                    help="un MP4 aunque toque la versión en vivo (p. ej. el render en alta ya aprobado); pide motivo")
+    ap.add_argument("--port", type=int, help="puerto de Frameback (def. busca de 4747 a 4756)")
     a = ap.parse_args()
+    if a.mp4 is not None:
+        if not a.mp4.strip():
+            fail("--mp4 necesita un motivo")
+        print(f"deliver: MP4 por --mp4: {a.mp4.strip()}", file=sys.stderr)
 
     if a.next is not None:
         if a.new is not None:
@@ -476,7 +510,17 @@ def main() -> None:
         else:  # no manifest: entregas/<piece>/<prefix> or entregas/<piece>/publicacion/<artifact>/<prefix>
             up = 4 if prefix.parent.parent.name == PUBLICATION else 2
             project = list(prefix.parents)[up] if len(prefix.parents) > up else None
-        for p in next_names(prefix, a.variants or 0, a.ext, previous, project):
+        names = next_names(prefix, a.variants or 0, a.ext, previous, project)
+        ext = (a.ext or "").lower().lstrip(".")
+        if a.mp4 is None and ext != "round" and f".{ext or 'mp4'}" in VIDEO_EXT and not parse(names[0].name)["artifact"]:
+            block = live_block(names[0].with_suffix(".mp4"), piece_dir=prefix.parent, project=project,
+                               previous=previous, port=a.port)
+            if block and (ext or block["modo"] != "vivo"):
+                fail(block["mensaje"])
+            if block:  # no --ext and time for a live round: propose it
+                names = [p.with_suffix(ROUND_EXT) for p in names]
+                print(f"deliver: {block['mensaje']}", file=sys.stderr)
+        for p in names:
             print(os.path.relpath(p))
         return
     if a.new is None:
@@ -537,6 +581,10 @@ def main() -> None:
              "sigue leyendo; `frameback adopt` no migra un proyecto ya adoptado, solo avisa `flat_layout`)")
     else:
         check_piece_declared(manifest, data, piece)
+    if not artifact and a.mp4 is None and not is_round(new) and not is_sealed(new):
+        block = live_block(new, piece_dir=deliveries, project=project, previous=layout["previous"], port=a.port)
+        if block:
+            fail(block["mensaje"])
     # one base per piece (PROTOCOL §9.3): warn, never refuse (Frameback refuses it as cover/final: foreign_base)
     check_base(new.name, me["base"], piece_base(here, layout["previous"], piece, proj), piece)
     if not artifact:  # one ratio per piece: a change between versions only warns (BL-109)

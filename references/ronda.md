@@ -10,6 +10,11 @@ neutro (la **escena**), `scripts/ronda.py` y el archivado de rondas en `deliver.
 
 ## Flujo
 
+Es el modo por defecto para revisar: en vivo si se puede; si no, en baja; el alta, solo al aprobar. Antes de la ronda,
+`python3 scripts/modo_revision.py entregas/<pieza>` dice cuál toca, en qué puerto y con qué comandos (la primera vez, con
+`--composicion` o `--traductor`; `references/frameback.md` § Ronda en vivo). Tras actualizar la skill,
+`modo_revision.py --plantilla` revisa que tu copia de Remotion tenga los traductores, `ronda-comun.ts` y la prop `ronda`.
+
 1. **El traductor de la composición** convierte sus props en `escena.json` (`ronda.py traducir`, ver abajo). Las mismas
    props alimentan después el render final, así que lo que se aprueba es lo que se renderiza.
 2. `python3 scripts/ronda.py armar edit/escena.json -o entregas/<pieza>/<base>_<pieza>[_<ratio>]_vNN.round`. El número
@@ -83,7 +88,7 @@ después) se suman con `--extras graficos.json`, sin editar la escena a mano:
 corres el comando. Las cajas se miden en el lienzo de `design`; si las tienes en otro tamaño, agrega `--extras-lienzo
 1440x810`. Un clip más corto que su ventana se recorta a lo que dura. El render en alta tiene que pegarlos en la misma caja.
 
-Una composición sin traductor no tiene ronda en vivo: se revisa con render, como siempre. Los perfiles no traen código
+Una composición sin traductor no tiene ronda en vivo: se revisa con render en baja. Los perfiles no traen código
 de ronda: su marca, colores y nombres llegan en las props.
 
 ## La escena (`escena.json`)
@@ -183,7 +188,7 @@ terminó el anterior en la fuente y a no más de 3 s de ese punto); cada grupo c
 toca, sumando todas las pistas. Muchos clips cortos que saltan hacia atrás dentro de un segundo lo pasan. `ronda.py
 revisar` los cuenta y avisa; `armar` los exige con pistas en vivo (no en la caída).
 
-**`armar --pistas auto|si|no`** (def. `auto`; `--port`, def. 4747). `auto` pregunta `live.audio-tracks` al puerto (ver
+**`armar --pistas auto|si|no`** (def. `auto`; sin `--port`, busca de 4747 a 4756 el primero que la declare). `auto` pregunta `live.audio-tracks` al puerto (ver
 `soporta` más abajo); `si` la da por declarada; `no` fuerza la caída.
 
 - *Con pistas*, el manifiesto lleva `"audio"`: la lista (`id`, `label`, `path` `media/pista-<id>.<ext>`, `group?`,
@@ -318,7 +323,7 @@ puerto donde va a abrir la versión.
 python3 scripts/ronda.py soporta live.options --port 4747
 ```
 
-Consulta `http://127.0.0.1:<puerto>/api/health` (2 s de espera, sin proxy). Dice «sí» y sale con 0 solo si contesta un
+Consulta `http://127.0.0.1:<puerto>/api/health` (2 s de espera, sin proxy); sin `--port` prueba de 4747 a 4756. Dice «sí» y sale con 0 solo si contesta un
 Frameback cuya lista `supports` incluye lo pedido; si no, dice «no» con el motivo y sale con 1. No mira el número de
 versión. Valores conocidos: `live`, `live.approve`, `live.options`, `live.audio-tracks`, `live.track-volume`. Puede haber varios servidores vivos con soporte
 distinto: la respuesta vale solo para ese puerto.

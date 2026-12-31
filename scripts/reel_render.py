@@ -109,7 +109,7 @@ except ImportError:
             except KeyboardInterrupt:
                 print("interrumpido", file=sys.stderr)
                 return 130
-from gbo_render import (chunk, norm, ass_time, add_cover_args, add_quality_args, check_quality_args, apply_quality, cover_settings, cover_input, cover_filter,  # noqa: E402
+from gbo_render import (chunk, norm, ass_time, add_cover_args, add_quality_args, check_quality_args, apply_quality, check_live, cover_settings, cover_input, cover_filter,  # noqa: E402
                         cover_delay_samples, cover_art_args, shift_timeline, piece_folder)
 from gbo_render import cover_artifact_for_size  # noqa: E402
 from gbo_render import _load_deliver  # noqa: E402
@@ -222,10 +222,13 @@ def main():
     FPS = int(edl.get("fps", 24))
     W, H = (540, 960) if a.preview else (1080, 1920)
     work = (a.work or edit / ("work_preview" if a.preview else "work_final")).resolve()
-    work.mkdir(parents=True, exist_ok=True)
     out = a.output.resolve()
     if a.captions == "ass":   # ffmpeg renders W×H; with Remotion the composition decides: checked after the render
         out = name_with_ratio(out, W, H, "reel_render")
+    remotion = a.captions == "remotion"   # BL-041: antes de renderizar, ¿tocaba la versión en vivo?
+    check_live(a, out, "reel_render", composicion="GboMontage" if remotion else None, solo_decidido=not remotion,
+               proyecto=remotion_dir() if remotion else None)
+    work.mkdir(parents=True, exist_ok=True)
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<pieza>/ en la primera entrega de la pieza
     cover, cover_n = cover_settings(a.cover, a.no_cover, a.cover_frames, edl, piece_folder(out), W, H)
     cover_off = cover_n / FPS
