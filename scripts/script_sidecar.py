@@ -16,6 +16,8 @@ Qué resuelve contra el render (formato de `guion.json` en `templates/guion.ejem
   - `version` = número del render (`_vNN` del nombre), `scriptId` = nombre sin `_vNN` (saneado a
     `^[a-z0-9][a-z0-9._-]{0,63}$`), `video.hash` (sha1 de los primeros + últimos 64 KB, el mismo algoritmo que
     `video.fingerprint.hash` de Frameback) y `video.duration`
+  - una versión en vivo (`<stem>.round/`): `video.file` es el nombre de la carpeta, `duration` y `fps` salen del
+    manifiesto y `video.hash` va en null (Frameback tampoco calcula huella de una ronda)
 
 Portada (BL-010): si el video abre con `coverFrames` frames de cover, `guion.json` sigue en tiempo del corte (sin
 portada) y el sidecar sale en tiempo del archivo (+ coverFrames/fps), igual que el `.timeline.json`.
@@ -59,6 +61,16 @@ def video_hash(path: Path) -> str:
             f.seek(max(CHUNK, size - CHUNK))
             h.update(f.read(CHUNK))
     return h.hexdigest()
+
+
+def round_manifest(folder: Path) -> dict:
+    """Duración y fps de una versión en vivo (`<stem>.round/manifest.json`); ValueError si la carpeta no lo es."""
+    try:
+        m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        return {"duration": round(float(m["duration"]), 3), "fps": float(m["fps"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ValueError(f"{folder.name}/ no tiene un manifest.json con duration y fps: el guion se escribe para un "
+                         "video o para una carpeta .round ya armada") from None
 
 
 def sanitize_id(s: str) -> str:
@@ -318,7 +330,7 @@ def build(video: Path, guion: dict, cuts: list[dict] | None, version: int | None
         "source": "prewritten",
         "producer": {"name": "gbo-video", "version": producer_version()},
         "createdAt": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-        "video": {"file": video.name, "duration": duration, "hash": video_hash(video)},
+        "video": {"file": video.name, "duration": duration, "hash": None if video.is_dir() else video_hash(video)},
         "title": guion["title"],
         "summary": _opt(guion, "summary"),
         **shift_content(_content(guion, cuts, warn, placed=True), cover_offset),
@@ -348,6 +360,7 @@ def write_script_sidecar(video: Path, edit_dir: Path, timeline: Path | None = No
     if not gpath.is_file():
         return None
     g = json.loads(gpath.read_text(encoding="utf-8"))
+    live = round_manifest(video) if video.is_dir() else None   # versión en vivo: una carpeta, sin huella
     tl_path = Path(timeline) if timeline else video.with_suffix(".timeline.json")
     cuts, duration = None, None
     tl = None
@@ -356,7 +369,7 @@ def write_script_sidecar(video: Path, edit_dir: Path, timeline: Path | None = No
         cuts, duration = cuts_from_timeline(tl), tl.get("duration")
     if cover_offset is None:
         n = int((tl or {}).get("coverFrames") or 0)
-        fps = video_fps(video) if n else None
+        fps = (live["fps"] if live else video_fps(video)) if n else None
         if n and not fps:
             raise ValueError(f"el timeline declara coverFrames={n} pero no se pudo leer el fps de {video.name}")
         cover_offset = n / fps if n else 0.0
@@ -367,7 +380,7 @@ def write_script_sidecar(video: Path, edit_dir: Path, timeline: Path | None = No
         if e.get("ranges"):
             cuts = cuts_from_edl(e)
             print("aviso (guion): sin .timeline.json; rangos aproximados desde el EDL", file=sys.stderr)
-    duration = probe_duration(video) or duration
+    duration = live["duration"] if live else probe_duration(video) or duration
     doc = build(video, g, cuts, version=version, duration=duration, cover_offset=cover_offset)
     out = video.with_suffix(".script.json")
     data = json.dumps(doc, ensure_ascii=False, indent=1)
@@ -400,6 +413,11 @@ def main() -> None:
     ap.add_argument("--edl", type=Path, help="edl.json para ubicar beats si no hay timeline")
     ap.add_argument("--version", type=int, help="forzar version (default: el _vNN del nombre)")
     a = ap.parse_args()
+    if a.video.is_dir():
+        try:
+            round_manifest(a.video.resolve())
+        except ValueError as e:
+            sys.exit(f"error: {e}")
     edit_dir = project_edit_dir(a.video.resolve().parent)
     # a piece with its own working folder: edit/<pieza>/guion.json (entregas/<pieza>/<video>)
     if (edit_dir / a.video.resolve().parent.name / "guion.json").is_file():

@@ -45,7 +45,7 @@ import sys
 import tempfile
 import time
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # procesos.py va junto a este script; una copia suelta (p. ej. en edit/ sin procesos.py) lo busca en la skill instalada
 # y, si tampoco está, usa una alternativa mínima que se comporta como antes (sin detener nietos al interrumpir).
@@ -276,6 +276,10 @@ def load(path: Path) -> dict:
                 L[f] = rel(L[f])
                 if not L[f].exists():
                     raise EscenaError(f"capa {i} ({L.get('id', k)}): no existe {L[f]}")
+        if k == "remotion" and L.get("public"):
+            L["public"] = rel(L["public"])
+            if not L["public"].is_dir():
+                raise EscenaError(f"capa {i} ({L.get('id', k)}): public no es una carpeta: {L['public']}")
     check_options(esc)
     return esc
 
@@ -886,19 +890,66 @@ def project_of(entry: Path) -> Path:
     raise EscenaError(f"{entry}: no encuentro package.json de Remotion")
 
 
+def public_files(L: dict) -> list[str]:
+    """Los archivos de `public` que nombran las props de la capa: cada texto que, relativo a esa carpeta, es un archivo
+    dentro de ella (sin `..` ni rutas absolutas)."""
+    base, found = L["public"], set()
+
+    def walk(x):
+        if isinstance(x, (dict, list)):
+            for v in x.values() if isinstance(x, dict) else x:
+                walk(v)
+        elif isinstance(x, str) and x:
+            p = PurePosixPath(x)
+            if p.is_absolute() or ".." in p.parts:
+                return
+            try:
+                if (base / p).is_file():
+                    found.add(p.as_posix())
+            except (OSError, ValueError):   # un texto que no puede ser un nombre de archivo
+                pass
+    walk(L.get("props", {}))
+    return sorted(found)
+
+
+def clone(src, dst) -> None:
+    """Clon APFS; si no se puede, copia."""
+    if run_group(["cp", "-c", str(src), str(dst)], capture_output=True).returncode:
+        shutil.copyfile(src, dst)
+
+
 class Bundles:
-    """Un solo `remotion bundle` por entry y por armado (empaquetar cuesta ~10 s; renderizar desde el bundle, no)."""
+    """Un solo `remotion bundle` por entry y `public` en cada armado (empaquetar cuesta ~10 s; renderizar desde el bundle,
+    no). Con `public`, se empaqueta una carpeta temporal: el `public/` del proyecto más los archivos que nombran las props
+    de sus capas (ante el mismo nombre gana `public`); la carpeta indicada no se copia entera."""
 
-    def __init__(self):
+    def __init__(self, layers: list[dict] = ()):
         self.td = tempfile.TemporaryDirectory()
-        self.done: dict[Path, Path] = {}
+        self.done: dict = {}
+        self.files: dict = {}
+        for L in layers:
+            if L["kind"] == "remotion" and L.get("public"):
+                self.files.setdefault((L["entry"], L["public"]), set()).update(public_files(L))
 
-    def get(self, entry: Path) -> Path:
-        if entry not in self.done:
-            out = Path(self.td.name) / f"b{len(self.done)}"
-            run(["npx", "remotion", "bundle", str(entry), f"--out-dir={out}", "--log=error"], cwd=project_of(entry))
-            self.done[entry] = out
-        return self.done[entry]
+    def get(self, entry: Path, public: Path | None = None) -> Path:
+        key = (entry, public)
+        if key not in self.done:
+            n = len(self.done)
+            out, proj = Path(self.td.name) / f"b{n}", project_of(entry)
+            cmd = ["npx", "remotion", "bundle", str(entry), f"--out-dir={out}", "--log=error"]
+            if names := self.files.get(key):
+                tmp = Path(self.td.name) / f"p{n}"
+                if (proj / "public").is_dir():
+                    shutil.copytree(proj / "public", tmp, copy_function=clone)
+                for name in sorted(names):
+                    dst = tmp / name
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.unlink(missing_ok=True)
+                    clone(public / name, dst)
+                cmd.append(f"--public-dir={tmp}")
+            run(cmd, cwd=proj)
+            self.done[key] = out
+        return self.done[key]
 
 
 def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes: dict, bundles: Bundles) -> Path:
@@ -913,15 +964,19 @@ def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes
         code.append(codes[r])
     a, b = L["frames"]
     still = bool(L.get("still"))
+    public = L.get("public")
+    assets = {}
+    if public and (names := public_files(L)):   # sin `public` (o sin nombrar nada de ella), la clave no cambia
+        assets = {"public": [[n, file_digest(public / n)] for n in names]}
     key = sha({"remotion": str(L["entry"]), "comp": L["composition"], "props": L.get("props", {}), "frames": [a, b],
                "k": k, "speed": 1 if still or not L.get("speedup", True) else speed, "fps": fps, "code": code,
-               "still": still, "v": 1})
+               "still": still, "v": 1, **assets})
 
     def make_still(tmp: Path):
         with tempfile.TemporaryDirectory() as td:
             props = Path(td) / "props.json"
             props.write_text(json.dumps(L.get("props", {}), ensure_ascii=False))
-            run(["npx", "remotion", "still", str(bundles.get(L["entry"])), L["composition"], str(tmp), f"--props={props}",
+            run(["npx", "remotion", "still", str(bundles.get(L["entry"], public)), L["composition"], str(tmp), f"--props={props}",
                  f"--frame={a}", "--image-format=png", f"--scale={k}", "--log=error"], cwd=proj)
 
     def make(tmp: Path):
@@ -929,7 +984,7 @@ def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes
             props = Path(td) / "props.json"
             props.write_text(json.dumps(L.get("props", {}), ensure_ascii=False))
             raw = Path(td) / "raw.mov"
-            run(["npx", "remotion", "render", str(bundles.get(L["entry"])), L["composition"], str(raw), f"--props={props}",
+            run(["npx", "remotion", "render", str(bundles.get(L["entry"], public)), L["composition"], str(raw), f"--props={props}",
                  f"--frames={a}-{b}", "--codec=prores", "--prores-profile=4444", "--pixel-format=yuva444p10le",
                  "--image-format=png", f"--scale={k}", "--concurrency=2", "--log=error"], cwd=proj)
             sp = speed if L.get("speedup", True) else 1
@@ -1007,7 +1062,7 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
         sources[sid] = {"path": link_into(p, out)}
         log(f"  fuente {sid}: {p.name} ({time.time() - t:.1f} s)")
 
-    layers, codes, bundles = [], {}, Bundles()
+    layers, codes, bundles = [], {}, Bundles(esc.get("layers", []))
 
     def motion(L: dict, M: dict) -> dict:
         """keys, radius y opacity al tamaño de salida (cajas y radio se escalan; t, opacity y ease pasan tal cual);
@@ -1151,6 +1206,12 @@ def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ron
                            capture_output=True, text=True, env=env)
         if r.returncode:
             raise EscenaError(f"falló el traductor: {(r.stderr or r.stdout).strip()[-800:]}")
+        if opts.get("public") and (public := Path(opts["public"]).expanduser()).is_dir():
+            esc = json.loads(tmp.read_text())   # las capas `remotion` se empaquetan con el mismo `public`
+            for L in esc.get("layers", []):
+                if L.get("kind") == "remotion":
+                    L.setdefault("public", str(public.resolve()))
+            tmp.write_text(json.dumps(esc, ensure_ascii=False, indent=1))
         os.replace(tmp, out)
     return json.loads(out.read_text())
 

@@ -3,6 +3,10 @@
 ## Sin publicar
 - `reel_render.py`, `gbo_render.py` y `mix_audio.py` ahora detienen sus procesos hijos al interrumpirse (Ctrl-C, SIGTERM,
   SIGHUP; salen con 130/143/129), como `ronda.py`; los ayudantes pasan a `scripts/procesos.py`.
+- Ronda (BL-043): las capas `remotion` se empaquetan con el `public` de las opciones del traductor (el `public/` del
+  proyecto más los archivos de él que nombran las props), y su contenido entra en la clave de la caché; sin `public`, la
+  clave no cambia. `script_sidecar.py` escribe el guion de una carpeta `.round` (duración y fps del manifiesto, sin
+  huella).
 
 ## 0.20.0 — 2026-12-25
 - **Requisito de Frameback:** la versión en vivo, las casillas, las pistas de audio y el volumen por pista necesitan un

@@ -17,6 +17,8 @@ neutro (la **escena**), `scripts/ronda.py` y el archivado de rondas en `deliver.
 3. `frameback open entregas/<pieza>/<…>_vNN.round`, igual que con un MP4: la revisión queda en
    `entregas/<pieza>/review/<stem>/` y los comentarios pasan de una versión a otra. Al entregar la siguiente versión
    (ronda o MP4) se escribe `nextVideo` y `deliver.py` mueve la carpeta y su revisión juntas a `anteriores/`.
+   Con guion (`edit/guion.json`), `python3 scripts/script_sidecar.py entregas/<pieza>/<…>_vNN.round` deja su
+   `<stem>.script.json` junto a la carpeta, como en un render.
 4. Con cada ronda de comentarios: cambias las props, el traductor vuelve a escribir la escena y armas `vNN+1`. Lo que
    no cambió sale de la caché, así que una ronda nueva tarda segundos. Lo único que se vuelve a hacer es un clip de
    Remotion cuyas props o código cambiaron, o un subtítulo con texto nuevo.
@@ -122,7 +124,7 @@ Los tiempos van en **segundos de la ronda**, es decir, de lo que se ve. Las caja
 | `video` | `source`, `start`, `end`, `srcStart` (segundos de la fuente), `box`, `focus` [x,y], `fit` `cover`\|`contain`, o `crop` (px de la fuente), `keys?`, `radius?`, `opacity?`, `z` | Copia liviana de la fuente completa (H.264, alto 540, GOP 30, sin B-frames y con los pts de la fuente tal cual). Con `fit`, pasa `fit` y `focus` y el motor recalcula el recorte en cada cuadro desde la caja (interpolada); sin `fit`, calcula un `crop` fijo en píxeles de la copia (compatible con el motor de la fase A). `crop` no se combina con `fit`. Entre `start` y `end`, la fuente avanza `speed` segundos por cada segundo de ronda |
 | `image` | `id`, `path`, `start`, `end`, `box?`, `keys?`, `radius?`, `opacity?`, `z` | La guarda en la caché y la enlaza |
 | `clip` | igual que `image`, con un `.mov` ProRes 4444 o un `.webm` VP9 con alfa ya hecho | Igual |
-| `remotion` | `id`, `entry`, `composition`, `props`, `frames` [a,b] (cuadros de la composición), `still?`, `code` (carpetas extra que el entry importa), `speedup` (def. true), `start`, `end`, `box?`, `z` | Renderiza ese tramo con alfa a la escala de la ronda y lo acelera por `speed`; con `"still": true`, un PNG del cuadro `a` que va como `image`. Empaqueta el entry una sola vez por armado. La clave de caché incluye las props, los cuadros y el código |
+| `remotion` | `id`, `entry`, `composition`, `props`, `frames` [a,b] (cuadros de la composición), `still?`, `code` (carpetas extra que el entry importa), `public?` (carpeta de archivos con la que se empaqueta; `traducir` la pone desde la opción `public`), `speedup` (def. true), `start`, `end`, `box?`, `z` | Renderiza ese tramo con alfa a la escala de la ronda y lo acelera por `speed`; con `"still": true`, un PNG del cuadro `a` que va como `image`. Empaqueta el entry una sola vez por armado. La clave de caché incluye las props, los cuadros y el código; con `public`, también el nombre y el contenido de los archivos de ella que nombran las props |
 | `subs` | `words` [{text,start,end,who}] o `lines` [{text,start,end}]; `style` {`font`, `size`, `color`, `bg`, `radius`, `pad`, `bottom`, `max_chars`, `gap`, `tail`} | Un PNG por línea, centrado abajo. Con `words`, la línea se corta por largo, por pausa o por cambio de hablante |
 
 ### Casillas (`group` y `options`)
@@ -275,7 +277,7 @@ quieto (píldora de capítulo, píldora de tema) va como still.
 | `desde`, `hasta` | tramo de las props (s) que entra en la ronda; el 0 de la ronda es `desde` |
 | `speed` | aceleración posterior al render (def. 1) |
 | `fuentes` | mapa prefijo (o nombre exacto) → carpeta (o archivo) local para los `video` de las props; sin coincidencia, una ruta relativa se busca en `public` y una absoluta va tal cual |
-| `public` | el `--public-dir` con el que se renderiza |
+| `public` | el `--public-dir` con el que se renderiza. `traducir` lo anota en cada capa `remotion`: al armar, el bundle lleva el `public/` del proyecto más los archivos de esta carpeta que nombran las props (ante el mismo nombre ganan estos); la carpeta no se copia entera |
 | `audio` | `{"path", "start"?}` mezcla ya hecha (`start` = segundo del archivo que corresponde al 0 de las props) o `false`. Sin esto, `GboVertical` y `GboMontage` usan el audio de su video; `GboLongform` y `GboReel` lo silencian y la ronda sale muda, con aviso en `notas` |
 | `subs` | `false` quita los subtítulos |
 | `tipografia` | `.ttf` de los subtítulos (Pillow lo necesita), o mapa peso → ruta (`{"700": …, "800": …}`). Def.: `<proyecto>/fonts/<Familia>-<peso>.ttf` |
