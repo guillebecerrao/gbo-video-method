@@ -167,8 +167,10 @@ Desde la segunda versión de una pieza que ya tiene revisión de Frameback, y co
 
 - `deliver.py --next` propone el nombre `.round`; si no hay modo decidido, pide decidirlo. `--ext mp4` exige `--mp4`.
 - `deliver.py <video.mp4>` se niega, salvo que su sidecar ya diga `renderOf` (render sellado).
-- `reel_render.py` y `gbo_render.py` se niegan antes de renderizar en `entregas/` (`gbo_render.py`, que no sabe de
-  composiciones, solo si `revision.json` dice que toca en vivo). `--render-of` pasa siempre.
+- `reel_render.py` y `gbo_render.py` se niegan antes de renderizar en `entregas/`. `--render-of` pasa siempre.
+  `reel_render.py` usa la composición del EDL (`remotion.composition`); si es propia del perfil, pide decidir
+  (`--traductor` o `--composicion ninguna`). `gbo_render.py` y `reel_render.py --captions ass`, que no tienen
+  composición, se niegan solo si `revision.json` dice que toca en vivo o, sin él, si la última versión es `.round`.
 - Si a tu plantilla de Remotion le falta el traductor, `ronda-comun.ts` o la prop `ronda`, el modo es `plantilla`: dice
   qué portar, y también bloquea.
 

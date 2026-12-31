@@ -709,7 +709,7 @@ def main() -> None:
     work = edit_dir / f"work_{tag}"
     out = (args.output or edit_dir / f"{tag}_vertical.mp4").resolve()
     out = name_with_ratio(out, W, H, "gbo_render")   # BL-011: the name says the real output ratio (540x960 → 9x16)
-    check_live(args, out, "gbo_render", solo_decidido=True)   # no sabe de composiciones: solo si revision.json lo dice
+    check_live(args, out, "gbo_render", solo_decidido=True)   # no sabe de composiciones: revision.json o última .round
     work.mkdir(exist_ok=True)
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<piece>/ on the first delivery of a piece
     cover, cover_n = cover_settings(args.cover, args.no_cover, args.cover_frames, edl, piece_folder(out), W, H)

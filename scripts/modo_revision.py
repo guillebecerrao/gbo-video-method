@@ -201,7 +201,8 @@ def exigir(video: Path, *, composicion: str | None = None, solo_decidido: bool =
 
     Solo se exige la versión en vivo a versiones del video (nunca covers, thumbs ni post) con número >= 2, en una pieza
     que ya tiene revisión de Frameback y con un servidor `live` encendido. `composicion` es la que el llamador sabe que
-    va a renderizar (manda revision.json); con `solo_decidido`, sin revision.json no se exige nada."""
+    va a renderizar (manda revision.json); si no está en COMPOSICIONES (propia del perfil, o "" si no la dice), cuenta
+    como sin decidir. Con `solo_decidido`, sin revision.json solo se exige si la última versión es `.round`."""
     video = Path(video).absolute()
     info = _deliver().parse(video.name)
     suffix = video.suffix.lower()
@@ -212,8 +213,16 @@ def exigir(video: Path, *, composicion: str | None = None, solo_decidido: bool =
     if not tiene_revision(piece_dir, previous, piece, info["n"]):
         return None
     rev = leer(project, piece)
-    if (rev and rev["composicion"] == "ninguna") or (not rev and solo_decidido and not composicion):
+    if rev and rev["composicion"] == "ninguna":
         return None
+    propia = composicion is not None and composicion not in COMPOSICIONES
+    composicion = None if propia else composicion
+    en_vivo = False   # sin revision.json ni composición conocida: ¿la última versión de la pieza es una ronda?
+    if not rev and not composicion:
+        last = _deliver().latest_video(_deliver().number_dirs(piece_dir, previous, ""), info["key"], below=info["n"])
+        en_vivo = bool(last) and last[1].suffix == ".round"
+        if solo_decidido and not en_vivo:
+            return None
     live = encontrar("live", port)
     if not live:
         return None
@@ -229,14 +238,13 @@ def exigir(video: Path, *, composicion: str | None = None, solo_decidido: bool =
                     f"toca la versión en vivo (Frameback en el puerto {live}), pero a {trad or proyecto} le falta:\n"
                     f"{lista(faltan)}\nPórtalo sin pisar tu marca y arma la ronda. {escape}"}
         trad = trad or proyecto / COMPOSICIONES[comp][0]
-    else:
-        key = info["key"]
-        last = _deliver().latest_video(_deliver().number_dirs(piece_dir, previous, ""), key, below=info["n"])
-        if not last or last[1].suffix != ".round":
-            return {"modo": "sin-decidir", "mensaje":
-                    f"hay un Frameback con versión en vivo en el puerto {live} y la pieza {piece!r} no tiene modo de "
-                    f"revisión decidido. Dilo una vez:\n  python3 {script('modo_revision.py')} {rel(piece_dir)} --composicion "
-                    f"{'|'.join(COMPOSICIONES)}|ninguna   (o --traductor RUTA)\n{escape}"}
+    elif not en_vivo:
+        opciones = ("--traductor RUTA   (composición propia; si no tiene traductor, --composicion ninguna)" if propia
+                    else f"--composicion {'|'.join(COMPOSICIONES)}|ninguna   (o --traductor RUTA)")
+        return {"modo": "sin-decidir", "mensaje":
+                f"hay un Frameback con versión en vivo en el puerto {live} y la pieza {piece!r} no tiene modo de "
+                f"revisión decidido. Dilo una vez:\n  python3 {script('modo_revision.py')} {rel(piece_dir)} {opciones}\n"
+                f"{escape}"}
     cmds = "\n".join(f"  {c}" for c in comandos_vivo(project, piece, trad, ronda))
     return {"modo": "vivo", "mensaje":
             f"toca la versión en vivo, no un MP4 (Frameback en el puerto {live}). Arma la ronda:\n{cmds}\n{escape}"}

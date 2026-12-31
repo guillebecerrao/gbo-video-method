@@ -226,7 +226,8 @@ def main():
     if a.captions == "ass":   # ffmpeg renders W×H; with Remotion the composition decides: checked after the render
         out = name_with_ratio(out, W, H, "reel_render")
     remotion = a.captions == "remotion"   # BL-041: antes de renderizar, ¿tocaba la versión en vivo?
-    check_live(a, out, "reel_render", composicion="GboMontage" if remotion else None, solo_decidido=not remotion,
+    comp = (edl.get("remotion") or {}).get("composition") or ""   # la del EDL; puede ser propia del perfil
+    check_live(a, out, "reel_render", composicion=comp if remotion else None, solo_decidido=not remotion,
                proyecto=remotion_dir() if remotion else None)
     work.mkdir(parents=True, exist_ok=True)
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<pieza>/ en la primera entrega de la pieza
