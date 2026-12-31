@@ -170,7 +170,7 @@ class Cache:
     archivo nuevo se guarda por contenido: si otra clave ya produjo los mismos bytes, ambas comparten el archivo."""
 
     def __init__(self, root: Path):
-        self.root = root
+        self.root = root = root.resolve()   # absoluta: `npx remotion still` escribe en ella con cwd en su proyecto
         root.mkdir(parents=True, exist_ok=True)
         self.hits = self.made = self.same = 0
 
