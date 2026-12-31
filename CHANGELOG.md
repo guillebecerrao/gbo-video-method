@@ -3,6 +3,17 @@
 ## Sin publicar
 - `reel_render.py`, `gbo_render.py` y `mix_audio.py` ahora detienen sus procesos hijos al interrumpirse (Ctrl-C, SIGTERM,
   SIGHUP; salen con 130/143/129), como `ronda.py`; los ayudantes pasan a `scripts/procesos.py`.
+- Ronda (BL-043): las capas `remotion` se empaquetan con el `public` de las opciones del traductor (el `public/` del
+  proyecto más los archivos de él que nombran las props), y su contenido entra en la clave de la caché; sin `public`, la
+  clave no cambia. `script_sidecar.py` escribe el guion de una carpeta `.round` (duración y fps del manifiesto, sin
+  huella). `armar` y `mezclar` aceptan `--cache` con ruta relativa.
+- La versión en vivo es el modo por defecto para revisar (BL-041): `scripts/modo_revision.py` dice si toca en vivo o en
+  baja. Desde la segunda versión de una pieza con revisión de Frameback y un servidor `live`, `deliver.py --next` propone
+  `.round`, y `deliver.py`, `reel_render.py` y `gbo_render.py` se niegan a hacer o entregar un MP4 sin `--mp4 "motivo"`
+  (`--render-of` y el render sellado pasan). `reel_render.py` usa la composición del EDL; sin composición
+  conocida ni `revision.json`, cuenta como en vivo si la última versión es `.round`. `ronda.py` busca el puerto de 4747 a 4756 si no se le da `--port`.
+- `modo_revision.py --plantilla` (BL-042): avisa qué le falta a tu copia de Remotion para revisar en vivo y desde dónde
+  portarlo, sin modificarla.
 
 ## 0.20.0 — 2026-12-25
 - **Requisito de Frameback:** la versión en vivo, las casillas, las pistas de audio y el volumen por pista necesitan un

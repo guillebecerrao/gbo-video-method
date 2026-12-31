@@ -98,6 +98,15 @@ def _load_deliver(*names):
 
 
 (name_with_ratio,) = _load_deliver("name_with_ratio")
+# modo_revision.py (BL-041), igual que procesos.py: junto a este script o en la skill instalada
+try:
+    import modo_revision  # noqa: E402
+except ImportError:
+    sys.path.append(str(Path.home() / ".claude/skills/gbo-video/scripts"))
+    try:
+        import modo_revision  # noqa: E402
+    except ImportError:
+        modo_revision = None
 
 FPS = "24"
 HFLIP = False  # set from edl["hflip"]: mirror-correct selfie footage
@@ -617,6 +626,9 @@ def add_quality_args(ap) -> None:
                    help="revisión en baja: como --preview y el sidecar dice quality: draft (Frameback no lo copia a final)")
     g.add_argument("--render-of", type=Path, metavar="BORRADOR",
                    help="render en alta del borrador aprobado (review.final_requested): sidecar con renderOf y su montaje")
+    g.add_argument("--mp4", metavar="MOTIVO",
+                   help="renderizar aunque toque la versión en vivo (p. ej. el alta de una ronda aprobada); pide motivo")
+    g.add_argument("--port", type=int, help="puerto de Frameback (def. busca de 4747 a 4756)")
 
 
 def check_quality_args(ap, args) -> None:
@@ -631,6 +643,23 @@ def check_quality_args(ap, args) -> None:
                  "después: python3 scripts/borrador.py sellar <render> --de <…_vNN.round> [--aplicado opcion=true|false]")
     if args.render_of and not args.render_of.is_file():
         ap.error(f"no existe el borrador {args.render_of}")
+    if args.mp4 is not None and not args.mp4.strip():
+        ap.error("--mp4 necesita un motivo")
+
+
+def check_live(args, out: Path, who: str, **kw) -> None:
+    """Antes de renderizar en entregas/: se niega si tocaba la versión en vivo (BL-041). --render-of pasa siempre."""
+    if args.mp4 is not None:
+        print(f"{who}: MP4 por --mp4: {args.mp4.strip()}", file=sys.stderr)
+        return
+    if args.render_of or "entregas" not in [d.name for d in out.parents]:
+        return
+    if modo_revision is None:
+        print(f"{who}: aviso: no encuentro modo_revision.py: no compruebo si tocaba la versión en vivo "
+              "(cópialo junto a este script)", file=sys.stderr)
+        return
+    if block := modo_revision.exigir(out, port=args.port, **kw):
+        sys.exit(f"{who}: {block['mensaje']}")
 
 
 def apply_quality(args, out: Path) -> None:
@@ -678,9 +707,10 @@ def main() -> None:
     W, H = (540, 960) if args.preview else (1080, 1920)
     tag = "preview" if args.preview else "final"
     work = edit_dir / f"work_{tag}"
-    work.mkdir(exist_ok=True)
     out = (args.output or edit_dir / f"{tag}_vertical.mp4").resolve()
     out = name_with_ratio(out, W, H, "gbo_render")   # BL-011: the name says the real output ratio (540x960 → 9x16)
+    check_live(args, out, "gbo_render", solo_decidido=True)   # no sabe de composiciones: revision.json o última .round
+    work.mkdir(exist_ok=True)
     out.parent.mkdir(parents=True, exist_ok=True)  # entregas/<piece>/ on the first delivery of a piece
     cover, cover_n = cover_settings(args.cover, args.no_cover, args.cover_frames, edl, piece_folder(out), W, H)
     cover_off = cover_n / eval_fps(FPS)

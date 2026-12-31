@@ -83,7 +83,8 @@ quieres el perfil en otra ruta, por ejemplo dentro de un repo privado tuyo.
 cd ~/Developer/gbo-video-method && git pull
 ```
 Tu perfil y tu copia de Remotion viven fuera de la skill, así que actualizar no los pisa. Si
-`transcribe_local.py` cambia, vuelve a copiarlo a `~/Developer/video-use/helpers/`.
+`transcribe_local.py` cambia, vuelve a copiarlo a `~/Developer/video-use/helpers/`. Si tienes copia de Remotion, corre
+`python3 ~/Developer/gbo-video-method/scripts/modo_revision.py --plantilla`: dice qué le falta para revisar en vivo.
 
 ## Verificación final
 En una carpeta de prueba, pide a Claude Code: *"verifica que este equipo está listo para editar

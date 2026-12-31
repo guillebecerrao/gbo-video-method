@@ -21,6 +21,10 @@ thumbnail de YouTube. Viene con la marca del autor como **ejemplo** (`src/theme.
    skill. Lo que sirva a cualquiera vuelve a la plantilla como propuesta (issue o pull request), sin la marca.
 5. Agregar `node_modules` al `.gitignore` del perfil si es un repo.
 
+**Tras actualizar la skill**, `python3 scripts/modo_revision.py --plantilla` dice qué le falta a tu copia para revisar en
+vivo (traductor, `src/ronda-comun.ts` o la prop `ronda` de cada composición) y desde qué archivo de la plantilla
+portarlo. No la modifica ni avisa por diferencias de marca.
+
 ## Reel de montaje (`GboMontage` + `scripts/reel_render.py`)
 Para reels guiados por la música (montaje a beats, a menudo con un objeto como protagonista):
 `reel_render.py` arma el corte desde un EDL de segmentos (duración en beats con ajuste a la grilla, velocidad,

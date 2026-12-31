@@ -146,7 +146,11 @@ EDL se busca igual en `entregas/<pieza>/publicacion/`.
 ## QA antes de entregar
 
 El agente de QA recibe el render, el EDL, los comentarios de la ronda, `reglas.md` y la lista de SKILL.md § Checklist QA.
-Comprueba en el resultado, no en lo que dijo el editor:
+Comprueba en el resultado, no en lo que dijo el editor.
+
+Antes de encargar un render, `modo_revision.py entregas/<pieza>`: si toca en vivo, la ronda es un `.round` y no hay
+render que revisar (`references/frameback.md` § Ronda en vivo). Un render a `edit/<pieza>/staging/` no se intercepta,
+pero `deliver.py --next` no le da nombre de MP4 y `deliver.py` no lo entrega sin `--mp4 "motivo"`.
 
 1. **Voz contra el original**, sobre el render sin música (antes de `mix_audio.py`) o la pista de voz sola:
    `<video-use>/.venv/bin/python <skill>/scripts/voice_qa.py <render> --edl edit/<pieza>/edl.json`. Con una pista por persona o

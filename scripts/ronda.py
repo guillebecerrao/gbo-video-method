@@ -18,14 +18,15 @@ La skill no sabe de composiciones: el traductor de cada composición convierte s
         código que calcula sus cajas) y escribe la escena; esbuild y node del proyecto de Remotion, nada más
 
         --extras <graficos.json>: suma gráficos hechos aparte, que no están en las props
-    python3 scripts/ronda.py soporta live.options [--port 4747]
-        pregunta al Frameback de ese puerto (127.0.0.1) si soporta esa capacidad antes de pedir `casillas`; sale 0 o 1
+    python3 scripts/ronda.py soporta live.options [--port N]
+        pregunta al Frameback de ese puerto (127.0.0.1; sin --port, busca de 4747 a 4756) si soporta esa capacidad antes
+        de pedir `casillas`; sale 0 o 1
     python3 scripts/ronda.py mezclar <escena.json> -o <mezcla.wav> [--final] [--aplicado opcion=true|false …]
         mezcla las pistas de audio de la escena (`audio` como lista) en un WAV de 48 kHz estéreo; con --final, además
         loudnorm de dos pasadas (-14 LUFS, -1 dBTP): es la mezcla del render en alta. `--aplicado` deja fuera las pistas
         cuyo grupo quedó apagado. Escribe `<mezcla>.pistas.json` con lo sumado, que `borrador.py sellar --mezcla` compara
         con la versión en vivo
-    (armar ... --pistas auto|si|no [--port 4747]: pistas separadas en el manifiesto si Frameback declara
+    (armar ... --pistas auto|si|no [--port N]: pistas separadas en el manifiesto si Frameback declara
         `live.audio-tracks`; si no, las mezcla en un solo audio)
 
 Requiere ffmpeg/ffprobe; Pillow para subtítulos; npx remotion para capas `remotion`.
@@ -44,8 +45,7 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # procesos.py va junto a este script; una copia suelta (p. ej. en edit/ sin procesos.py) lo busca en la skill instalada
 # y, si tampoco está, usa una alternativa mínima que se comporta como antes (sin detener nietos al interrumpir).
@@ -70,6 +70,27 @@ except ImportError:
 
         def matar_hijos() -> None:
             pass
+
+# modo_revision.py (junto a este script o en la skill instalada) pregunta a Frameback qué soporta (BL-041)
+try:
+    from modo_revision import PUERTOS, donde, encontrar, supports  # noqa: E402
+except ImportError:
+    sys.path.append(str(Path.home() / ".claude/skills/gbo-video/scripts"))
+    try:
+        from modo_revision import PUERTOS, donde, encontrar, supports  # noqa: E402
+    except ImportError:
+        PUERTOS = range(4747, 4757)
+
+        def supports(feature: str, port: int, timeout: float = 2.0) -> tuple[bool, str]:
+            return False, "no encuentro modo_revision.py: cópialo junto a este script"
+
+        def encontrar(feature: str, port: int | None = None) -> int | None:
+            print("aviso: no encuentro modo_revision.py: no pregunto a Frameback (cópialo junto a ronda.py)",
+                  file=sys.stderr)
+            return None
+
+        def donde(port: int | None) -> str:
+            return f"el puerto {port}" if port else "los puertos locales"
 
 # Topes del contrato de Frameback (BL-169, «Contrato del manifiesto»)
 MAX_LAYERS = 5000         # por ronda
@@ -170,7 +191,7 @@ class Cache:
     archivo nuevo se guarda por contenido: si otra clave ya produjo los mismos bytes, ambas comparten el archivo."""
 
     def __init__(self, root: Path):
-        self.root = root
+        self.root = root = root.resolve()   # absoluta: `npx remotion still` escribe en ella con cwd en su proyecto
         root.mkdir(parents=True, exist_ok=True)
         self.hits = self.made = self.same = 0
 
@@ -276,6 +297,10 @@ def load(path: Path) -> dict:
                 L[f] = rel(L[f])
                 if not L[f].exists():
                     raise EscenaError(f"capa {i} ({L.get('id', k)}): no existe {L[f]}")
+        if k == "remotion" and L.get("public"):
+            L["public"] = rel(L["public"])
+            if not L["public"].is_dir():
+                raise EscenaError(f"capa {i} ({L.get('id', k)}): public no es una carpeta: {L['public']}")
     check_options(esc)
     return esc
 
@@ -753,7 +778,7 @@ def mix_aac(cache: Cache, audio: dict, duration: float) -> Path:
                                                    "-b:a", "192k", str(tmp)]))
 
 
-def use_native_tracks(mode: str, port: int, tracks: list[dict] = (), log=print) -> bool:
+def use_native_tracks(mode: str, port: int | None, tracks: list[dict] = (), log=print) -> bool:
     slow = any(abs(t["speed"] - 1) > 1e-9 for t in tracks)
     if mode == "si":
         if slow:
@@ -765,7 +790,11 @@ def use_native_tracks(mode: str, port: int, tracks: list[dict] = (), log=print) 
     if mode == "no":
         log("  audio mezclado en uno (--pistas no)")
         return False
-    ok, why = supports("live.audio-tracks", port)
+    if port:
+        ok, why = supports("live.audio-tracks", port)
+    else:
+        ok = encontrar("live.audio-tracks") is not None
+        why = f"ninguno en {donde(None)} la declara"
     if not ok:
         log(f"  aviso: Frameback sin live.audio-tracks: audio mezclado en uno ({why})")
     return ok
@@ -886,19 +915,66 @@ def project_of(entry: Path) -> Path:
     raise EscenaError(f"{entry}: no encuentro package.json de Remotion")
 
 
+def public_files(L: dict) -> list[str]:
+    """Los archivos de `public` que nombran las props de la capa: cada texto que, relativo a esa carpeta, es un archivo
+    dentro de ella (sin `..` ni rutas absolutas)."""
+    base, found = L["public"], set()
+
+    def walk(x):
+        if isinstance(x, (dict, list)):
+            for v in x.values() if isinstance(x, dict) else x:
+                walk(v)
+        elif isinstance(x, str) and x:
+            p = PurePosixPath(x)
+            if p.is_absolute() or ".." in p.parts:
+                return
+            try:
+                if (base / p).is_file():
+                    found.add(p.as_posix())
+            except (OSError, ValueError):   # un texto que no puede ser un nombre de archivo
+                pass
+    walk(L.get("props", {}))
+    return sorted(found)
+
+
+def clone(src, dst) -> None:
+    """Clon APFS; si no se puede, copia."""
+    if run_group(["cp", "-c", str(src), str(dst)], capture_output=True).returncode:
+        shutil.copyfile(src, dst)
+
+
 class Bundles:
-    """Un solo `remotion bundle` por entry y por armado (empaquetar cuesta ~10 s; renderizar desde el bundle, no)."""
+    """Un solo `remotion bundle` por entry y `public` en cada armado (empaquetar cuesta ~10 s; renderizar desde el bundle,
+    no). Con `public`, se empaqueta una carpeta temporal: el `public/` del proyecto más los archivos que nombran las props
+    de sus capas (ante el mismo nombre gana `public`); la carpeta indicada no se copia entera."""
 
-    def __init__(self):
+    def __init__(self, layers: list[dict] = ()):
         self.td = tempfile.TemporaryDirectory()
-        self.done: dict[Path, Path] = {}
+        self.done: dict = {}
+        self.files: dict = {}
+        for L in layers:
+            if L["kind"] == "remotion" and L.get("public"):
+                self.files.setdefault((L["entry"], L["public"]), set()).update(public_files(L))
 
-    def get(self, entry: Path) -> Path:
-        if entry not in self.done:
-            out = Path(self.td.name) / f"b{len(self.done)}"
-            run(["npx", "remotion", "bundle", str(entry), f"--out-dir={out}", "--log=error"], cwd=project_of(entry))
-            self.done[entry] = out
-        return self.done[entry]
+    def get(self, entry: Path, public: Path | None = None) -> Path:
+        key = (entry, public)
+        if key not in self.done:
+            n = len(self.done)
+            out, proj = Path(self.td.name) / f"b{n}", project_of(entry)
+            cmd = ["npx", "remotion", "bundle", str(entry), f"--out-dir={out}", "--log=error"]
+            if names := self.files.get(key):
+                tmp = Path(self.td.name) / f"p{n}"
+                if (proj / "public").is_dir():
+                    shutil.copytree(proj / "public", tmp, copy_function=clone)
+                for name in sorted(names):
+                    dst = tmp / name
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.unlink(missing_ok=True)
+                    clone(public / name, dst)
+                cmd.append(f"--public-dir={tmp}")
+            run(cmd, cwd=proj)
+            self.done[key] = out
+        return self.done[key]
 
 
 def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes: dict, bundles: Bundles) -> Path:
@@ -913,15 +989,19 @@ def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes
         code.append(codes[r])
     a, b = L["frames"]
     still = bool(L.get("still"))
+    public = L.get("public")
+    assets = {}
+    if public and (names := public_files(L)):   # sin `public` (o sin nombrar nada de ella), la clave no cambia
+        assets = {"public": [[n, file_digest(public / n)] for n in names]}
     key = sha({"remotion": str(L["entry"]), "comp": L["composition"], "props": L.get("props", {}), "frames": [a, b],
                "k": k, "speed": 1 if still or not L.get("speedup", True) else speed, "fps": fps, "code": code,
-               "still": still, "v": 1})
+               "still": still, "v": 1, **assets})
 
     def make_still(tmp: Path):
         with tempfile.TemporaryDirectory() as td:
             props = Path(td) / "props.json"
             props.write_text(json.dumps(L.get("props", {}), ensure_ascii=False))
-            run(["npx", "remotion", "still", str(bundles.get(L["entry"])), L["composition"], str(tmp), f"--props={props}",
+            run(["npx", "remotion", "still", str(bundles.get(L["entry"], public)), L["composition"], str(tmp), f"--props={props}",
                  f"--frame={a}", "--image-format=png", f"--scale={k}", "--log=error"], cwd=proj)
 
     def make(tmp: Path):
@@ -929,7 +1009,7 @@ def remotion_clip(cache: Cache, L: dict, k: float, speed: float, fps: int, codes
             props = Path(td) / "props.json"
             props.write_text(json.dumps(L.get("props", {}), ensure_ascii=False))
             raw = Path(td) / "raw.mov"
-            run(["npx", "remotion", "render", str(bundles.get(L["entry"])), L["composition"], str(raw), f"--props={props}",
+            run(["npx", "remotion", "render", str(bundles.get(L["entry"], public)), L["composition"], str(raw), f"--props={props}",
                  f"--frames={a}-{b}", "--codec=prores", "--prores-profile=4444", "--pixel-format=yuva444p10le",
                  "--image-format=png", f"--scale={k}", "--concurrency=2", "--log=error"], cwd=proj)
             sp = speed if L.get("speedup", True) else 1
@@ -1007,7 +1087,7 @@ def build(esc: dict, out: Path, size: tuple[int, int], cache: Cache, proxy_h: in
         sources[sid] = {"path": link_into(p, out)}
         log(f"  fuente {sid}: {p.name} ({time.time() - t:.1f} s)")
 
-    layers, codes, bundles = [], {}, Bundles()
+    layers, codes, bundles = [], {}, Bundles(esc.get("layers", []))
 
     def motion(L: dict, M: dict) -> dict:
         """keys, radius y opacity al tamaño de salida (cajas y radio se escalan; t, opacity y ease pasan tal cual);
@@ -1151,6 +1231,12 @@ def translate(module: Path, props: Path, out: Path, opts: dict, name: str = "ron
                            capture_output=True, text=True, env=env)
         if r.returncode:
             raise EscenaError(f"falló el traductor: {(r.stderr or r.stdout).strip()[-800:]}")
+        if opts.get("public") and (public := Path(opts["public"]).expanduser()).is_dir():
+            esc = json.loads(tmp.read_text())   # las capas `remotion` se empaquetan con el mismo `public`
+            for L in esc.get("layers", []):
+                if L.get("kind") == "remotion":
+                    L.setdefault("public", str(public.resolve()))
+            tmp.write_text(json.dumps(esc, ensure_ascii=False, indent=1))
         os.replace(tmp, out)
     return json.loads(out.read_text())
 
@@ -1281,32 +1367,6 @@ def clean_cache(cache: Path) -> tuple[int, int]:
     return n, b
 
 
-def supports(feature: str, port: int, timeout: float = 2.0) -> tuple[bool, str]:
-    """¿El Frameback que escucha en ese puerto declara `feature` en `supports` de /api/health? (sí/no, motivo). Solo
-    127.0.0.1, sin proxy y sin seguir redirecciones; no decide por número de versión."""
-    url = f"http://127.0.0.1:{port}/api/health"
-
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args):
-            return None
-
-    try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
-        with opener.open(url, timeout=timeout) as r:
-            data = json.loads(r.read(1 << 20))
-    except Exception as e:   # sin servidor, sin respuesta a tiempo, error HTTP, JSON roto…: siempre «no», sin traceback
-        why = " ".join(str(getattr(e, "reason", e)).split())[:200]
-        return False, f"sin respuesta válida de {url} ({why or type(e).__name__})"
-    if not isinstance(data, dict) or data.get("app") != "frameback":
-        return False, f"lo que responde en el puerto {port} no es Frameback"
-    have = data.get("supports")
-    if not isinstance(have, list):
-        return False, "ese Frameback no declara `supports` (anterior a las capacidades)"
-    if feature not in have:
-        return False, f"ese Frameback no declara {feature}"
-    return True, f"el Frameback del puerto {port} declara {feature}"
-
-
 def parse_port(s: str) -> int:
     port = int(s)
     if not 1 <= port <= 65535:
@@ -1367,7 +1427,7 @@ def _main() -> int:
     a.add_argument("--cache", type=Path, help="def. <proyecto>/edit/rondas/ (el taller)")
     a.add_argument("--pistas", choices=("auto", "si", "no"), default="auto",
                    help="audio como lista de pistas: auto pregunta a Frameback (live.audio-tracks); no las mezcla en uno")
-    a.add_argument("--port", type=parse_port, default=4747, help="puerto de Frameback para --pistas auto (def. 4747)")
+    a.add_argument("--port", type=parse_port, help="puerto de Frameback para --pistas auto (def. busca de 4747 a 4756)")
     a.add_argument("--volumen", nargs="+", action="extend", metavar="ID=dB",
                    help="volumen por pista (entero, -24 a +12) que el creador fijó en la página; solo lo aplica la caída "
                         "a audio único (con pistas en vivo lo aplica Frameback)")
@@ -1394,12 +1454,17 @@ def _main() -> int:
     t.add_argument("--extras-lienzo", type=parse_size, help="WxH en que están medidas sus cajas (def. design)")
     s = sp.add_parser("soporta", help="¿el Frameback de ese puerto soporta esa capacidad? (sí: sale 0; no: sale 1)")
     s.add_argument("capacidad", help="p. ej. live, live.approve, live.options")
-    s.add_argument("--port", type=parse_port, default=4747, help="puerto en 127.0.0.1 (def. 4747)")
+    s.add_argument("--port", type=parse_port, help="puerto en 127.0.0.1 (def. busca de 4747 a 4756)")
     c = sp.add_parser("limpiar", help="borra de la caché lo que ya no usa ninguna ronda")
     c.add_argument("cache", type=Path)
     args = ap.parse_args()
     if args.cmd == "soporta":
-        ok, why = supports(args.capacidad, args.port)
+        if args.port:
+            ok, why = supports(args.capacidad, args.port)
+        else:
+            port = encontrar(args.capacidad)
+            ok = port is not None
+            why = supports(args.capacidad, port)[1] if ok else f"ningún Frameback en {donde(None)} declara {args.capacidad}"
         print(f"{'sí' if ok else 'no'}: {why}")
         return 0 if ok else 1
     if args.cmd == "limpiar":
