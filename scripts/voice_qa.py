@@ -11,6 +11,9 @@ the holes and hides them. The map lists what should be heard, in seconds; segmen
 `src` must be the ORIGINAL track, never one already gated or denoised: that is what hides the loss.
 `lost`: the original has voice and the render is --drop dB below the usual level of that segment for --min seconds.
 `cut`: the original has voice on both sides of the cut (a clipped word), unless the next segment continues it.
+At the end of a segment, "voice on both sides" = all 8 frames of 10 ms on each side are over the threshold. At the start,
+6 of 8 per side are enough if the 2 next to the cut are among them, so a soft frame or two does not hide a clipped word
+onset. A cut right after an almost silent onset can still pass.
 --only START-END (output seconds) reports only what falls in that stretch, e.g. after a change to one range.
 Exit 0 = clean, 1 = findings (one line each, output time), 2 = bad input. Needs numpy (video-use venv).
 """
@@ -25,6 +28,20 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cut_energy import envelope  # noqa: E402  (RMS in dBFS per 10 ms)
+
+
+CUT_FRAMES = 8    # 10 ms frames looked at on each side of a cut
+CUT_VOICED = 6    # at a segment start: how many of those need voice
+CUT_ADJACENT = 2  # at a segment start: frames next to the cut that all need voice
+
+
+def voice_at_cut(voiced: np.ndarray, side: str) -> bool:
+    """`voiced`: the CUT_FRAMES before a cut and the CUT_FRAMES after it. `side`: "start" or "end" of the segment."""
+    if side == "end":
+        return bool(voiced.all())
+    before, after = voiced[:CUT_FRAMES], voiced[CUT_FRAMES:]
+    return bool(before.sum() >= CUT_VOICED and after.sum() >= CUT_VOICED
+                and before[-CUT_ADJACENT:].all() and after[:CUT_ADJACENT].all())
 
 
 def load_segments(a: argparse.Namespace) -> list[dict]:
@@ -122,11 +139,11 @@ def main() -> int:
         src = env[s["src"]]
         for side, t in (("start", s["start"]), ("end", s["end"])):
             k = round(t * 100)
-            if k < 8 or k + 8 > len(src):
+            if k < CUT_FRAMES or k + CUT_FRAMES > len(src):
                 continue
             joined = any(o is not s and o["src"] == s["src"] and
                          abs((o["end"] if side == "start" else o["start"]) - t) < 0.05 for o in segs)
-            if not joined and (src[k - 8:k + 8] > thr[s["src"]]).all():
+            if not joined and voice_at_cut(src[k - CUT_FRAMES:k + CUT_FRAMES] > thr[s["src"]], side):
                 at = s["at"] + (0 if side == "start" else (s["end"] - s["start"]) / s["speed"])
                 found.append((at, "cut", 0.0, {**s, "side": side}))
     expected = max((s["at"] + (s["end"] - s["start"]) / s["speed"] for s in segs))
