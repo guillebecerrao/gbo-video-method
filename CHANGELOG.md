@@ -1,6 +1,8 @@
 # Changelog
 
 ## Sin publicar
+- `voice_qa.py` ya detecta un corte que muerde el inicio suave de una palabra: en el comienzo de un tramo bastan 6 de los
+  8 cuadros con voz a cada lado del corte, siempre que los 2 pegados al corte la tengan. El final de tramo no cambia.
 - `reel_render.py`, `gbo_render.py` y `mix_audio.py` ahora detienen sus procesos hijos al interrumpirse (Ctrl-C, SIGTERM,
   SIGHUP; salen con 130/143/129), como `ronda.py`; los ayudantes pasan a `scripts/procesos.py`.
 
